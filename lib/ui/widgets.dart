@@ -99,6 +99,25 @@ class MenuPage extends StatelessWidget {
   );
 }
 
+class MenuPullToRefresh extends StatelessWidget {
+  const MenuPullToRefresh({
+    super.key,
+    required this.onRefresh,
+    required this.child,
+  });
+
+  final Future<void> Function() onRefresh;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: () async {
+      await performAction(context, onRefresh);
+    },
+    child: child,
+  );
+}
+
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -107,57 +126,92 @@ class EmptyState extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.actionIcon,
+    this.actions = const [],
+    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+    this.physics,
   });
+
   final IconData icon;
   final String title;
   final String message;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final IconData? actionIcon;
+  final List<Widget> actions;
+  final EdgeInsetsGeometry padding;
+  final ScrollPhysics? physics;
+
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(28, 28, 28, 110),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              color: Theme.of(
-                context,
-              ).colorScheme.primaryContainer.withValues(alpha: .4),
-              shape: BoxShape.circle,
-            ),
-            child: MenuIcon(
-              icon,
-              size: 36,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CircleAvatar(
+          radius: 33,
+          backgroundColor: colors.primary.withValues(alpha: .12),
+          child: MenuIcon(icon, size: 32, color: colors.primary),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        EmptyStateHint(message, textAlign: TextAlign.center),
+        if (actionLabel != null || actions.isNotEmpty)
           const SizedBox(height: 24),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+        if (actionLabel case final label?)
+          FilledButton.icon(
+            onPressed: onAction,
+            icon: actionIcon == null ? null : MenuIcon(actionIcon!, size: 19),
+            label: Text(label),
           ),
-          const SizedBox(height: 10),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              height: 1.6,
+        ...actions,
+      ],
+    );
+    if (physics != null) {
+      return CustomScrollView(
+        physics: physics,
+        primary: false,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: padding,
+              child: Center(child: content),
             ),
           ),
-          if (onAction != null) ...[
-            const SizedBox(height: 24),
-            FilledButton(onPressed: onAction, child: Text(actionLabel!)),
-          ],
         ],
+      );
+    }
+    return Center(
+      child: SingleChildScrollView(
+        padding: padding,
+        primary: false,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: content,
       ),
+    );
+  }
+}
+
+class EmptyStateHint extends StatelessWidget {
+  const EmptyStateHint(this.message, {super.key, this.textAlign});
+
+  final String message;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    message,
+    textAlign: textAlign,
+    style: TextStyle(
+      fontSize: 14,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
     ),
   );
 }

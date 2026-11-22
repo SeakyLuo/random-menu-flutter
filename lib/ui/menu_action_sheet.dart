@@ -100,7 +100,7 @@ class MenuSheetActions extends StatelessWidget {
                     ),
                     MenuIcon(
                       action.selected ? Icons.check : Icons.chevron_right,
-                      size: 18,
+                      size: action.selected ? 24 : 18,
                       color: action.destructive
                           ? colors.error
                           : action.selected

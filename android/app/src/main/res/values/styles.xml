@@ -10,6 +10,7 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
+    <!-- Override LaunchTheme by API level only; BaseLaunchTheme handles night mode. -->
     <style name="LaunchTheme" parent="@style/BaseLaunchTheme" />
     <!-- Theme applied to the Android Window as soon as the process has started.
          This theme determines the color of the Android Window while your

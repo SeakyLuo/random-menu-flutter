@@ -9,16 +9,18 @@ import 'menu_sql_statement.dart';
 import 'photo_storage.dart';
 
 class MenuStore extends ChangeNotifier {
-  MenuStore._(this.directory, this._database, this._data, this.photos);
-  final PhotoStorage photos;
-  final MenuDatabase _database;
+  MenuStore._(this.directory, this._database, this._data, this._photos);
+  PhotoStorage _photos;
+  PhotoStorage get photos => _photos;
+  MenuDatabase _database;
   final Directory directory;
   MenuData _data;
   MenuData get data => _data;
   Future<void> _pending = Future.value();
+  int _restoreVersion = 0;
 
-  static Future<MenuStore> open() async {
-    final root = await getApplicationSupportDirectory();
+  static Future<MenuStore> open({Directory? supportDirectory}) async {
+    final root = supportDirectory ?? await getApplicationSupportDirectory();
     final directory = Directory('${root.path}/random_menu');
     await directory.create(recursive: true);
     final (snapshot, photos) = await (
@@ -31,15 +33,38 @@ class MenuStore extends ChangeNotifier {
     return MenuStore._(directory, snapshot.$1, snapshot.$2, photos);
   }
 
-  Future<void> reload({MenuWriteScope scope = MenuWriteScope.all}) {
-    final result = _pending.then((_) async {
-      final data = await _database.read(scope: scope, current: _data);
+  Future<void> reload({MenuWriteScope scope = MenuWriteScope.all}) =>
+      _scheduleSql(() async {
+        final data = await _database.read(scope: scope, current: _data);
+        _data = data;
+        notifyListeners();
+      });
+
+  Future<void> restoreFromDisk({
+    required Future<void> Function() install,
+    required Future<void> Function() rollback,
+    required Future<void> Function() commit,
+  }) => _scheduleSql(() async {
+    await _database.close();
+    MenuDatabase? restored;
+    try {
+      await install();
+      restored = await MenuDatabase.open(directory, restoring: true);
+      final data = await restored.readForStartup(resetHiddenRounds: false);
+      final photos = await PhotoStorage.open(directory);
+      await commit();
+      _database = restored;
+      _photos = photos;
       _data = data;
-      notifyListeners();
-    });
-    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return result;
-  }
+      _restoreVersion++;
+    } catch (_) {
+      await restored?.close();
+      await rollback();
+      _database = await MenuDatabase.open(directory);
+      rethrow;
+    }
+    notifyListeners();
+  });
 
   // Serialize edits and publish only after the complete snapshot is on disk.
   Future<void> update(
@@ -47,14 +72,12 @@ class MenuStore extends ChangeNotifier {
     void Function(MenuData draft) edit, {
     Future<void>? publishAfter,
   }) {
-    final result = _pending.then((_) async {
+    return _scheduleWrite(() async {
       final draft = await _database.edit(_data, scope, edit);
       if (publishAfter != null) await publishAfter;
       _data = draft;
       notifyListeners();
     });
-    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return result;
   }
 
   Future<void> replace(MenuData source, {void Function()? checkCurrent}) =>
@@ -73,16 +96,29 @@ class MenuStore extends ChangeNotifier {
         draft.themeMode = source.themeMode;
         draft.autoTag = source.autoTag;
         draft.tagRules = source.tagRules;
+        draft.tagRuleExclusions = source.tagRuleExclusions;
+        draft.tagRuleCreatedAt = source.tagRuleCreatedAt;
+        draft.legacyTagRuleIds = source.legacyTagRuleIds;
         draft.selectedMenu = source.selectedMenu;
+        draft.currentMeal = source.currentMeal;
+        draft.mealCourseTags = source.mealCourseTags;
+        draft.homeMealTemplateLabel = source.homeMealTemplateLabel;
+        draft.defaultMealTemplate = source.defaultMealTemplate;
+        draft.mealTemplates = source.mealTemplates;
+        draft.mealTemplateCourseTags = source.mealTemplateCourseTags;
+        draft.mealTemplateLimits = source.mealTemplateLimits;
+        draft.mealDefaultLimits = source.mealDefaultLimits;
         draft.recipeDraft = source.recipeDraft;
         draft.recipeDraftSourceId = source.recipeDraftSourceId;
         draft.legacyImagePaths = source.legacyImagePaths;
         draft.recipeTags = source.recipeTags;
+        if (draft.needsMealTagSetup) draft.prepareMealTags();
         draft.restaurantCategories = source.restaurantCategories;
         draft.recipeSearchHistory = source.recipeSearchHistory;
         draft.restaurantSearchHistory = source.restaurantSearchHistory;
         draft.recipeTagSort = source.recipeTagSort;
         draft.patternTagRules = source.patternTagRules;
+        draft.patternTagRuleCreatedAt = source.patternTagRuleCreatedAt;
       });
 
   Future<void> updateRestaurantDetails({
@@ -90,7 +126,7 @@ class MenuStore extends ChangeNotifier {
     required Restaurant details,
     required bool updateFavorite,
   }) {
-    final result = _pending.then((_) async {
+    return _scheduleWrite(() async {
       final saved = await _database.editRestaurantDetails(
         before: before,
         details: details,
@@ -128,12 +164,10 @@ class MenuStore extends ChangeNotifier {
       _data.restaurantCategoryIds = saved.categoryIds;
       notifyListeners();
     });
-    _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return result;
   }
 
   Future<Map<String, Object?>> inspectSqlDatabase() =>
-      _scheduleSql(_database.inspectSql);
+      _scheduleSql(() => _database.inspectSql());
 
   Future<Map<String, Object?>> querySql(
     MenuSqlStatement statement,
@@ -146,12 +180,22 @@ class MenuStore extends ChangeNotifier {
 
   Future<Map<String, Object?>> executeSql(
     List<({MenuSqlStatement statement, List<Object?> parameters})> statements,
-  ) => _scheduleSql(() async {
+  ) => _scheduleWrite(() async {
     final saved = await _database.executeSql(statements);
     _data = saved.data;
     notifyListeners();
     return saved.result;
   });
+
+  Future<T> _scheduleWrite<T>(Future<T> Function() action) {
+    final version = _restoreVersion;
+    return _scheduleSql(() {
+      if (version != _restoreVersion) {
+        throw StateError('数据已恢复，请重新打开页面后再保存。');
+      }
+      return action();
+    });
+  }
 
   Future<T> _scheduleSql<T>(Future<T> Function() action) {
     final result = _pending.then((_) => action());

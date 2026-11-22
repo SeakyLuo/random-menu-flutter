@@ -13,8 +13,8 @@ class MenuBottomBar extends StatelessWidget {
   final PageController pages;
   final ValueChanged<int> onSelected;
   static const items = [
-    (Icons.casino_outlined, '随机'),
-    (Icons.edit_note, '菜谱'),
+    (Icons.list_alt_outlined, '菜单'),
+    (Icons.menu_book_outlined, '菜谱'),
     (Icons.restaurant, '餐厅'),
     (Icons.person_outline_rounded, '我的'),
   ];

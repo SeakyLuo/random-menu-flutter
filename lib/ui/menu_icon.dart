@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+part 'menu_broom_icon.dart';
 
 // Aurai's icon language: a 24-point grid, 1.65-point rounded strokes.
 // Navigation keeps the same outline in both states; color conveys selection.
@@ -63,6 +64,7 @@ enum _Glyph {
   check,
   checkCircle,
   trash,
+  broom,
   edit,
   note,
   blocked,
@@ -91,6 +93,7 @@ enum _Glyph {
   plusCircle,
   minusCircle,
   tag,
+  tagAdd,
   hourglass,
   merge,
   split,
@@ -148,6 +151,7 @@ _Glyph _glyphFor(IconData icon) => switch (icon) {
   Icons.check_circle_outline_rounded ||
   Icons.check_circle_outline ||
   Icons.check_circle => _Glyph.checkCircle,
+  Icons.cleaning_services_outlined => _Glyph.broom,
   Icons.delete_outline ||
   Icons.delete_outline_rounded ||
   Icons.delete => _Glyph.trash,
@@ -207,6 +211,7 @@ _Glyph _glyphFor(IconData icon) => switch (icon) {
   Icons.add_circle_outline => _Glyph.plusCircle,
   Icons.remove_circle_outline => _Glyph.minusCircle,
   Icons.label_outline => _Glyph.tag,
+  Icons.new_label_outlined => _Glyph.tagAdd,
   Icons.hourglass_top => _Glyph.hourglass,
   Icons.call_merge => _Glyph.merge,
   Icons.call_split => _Glyph.split,
@@ -466,6 +471,8 @@ class _MenuIconPainter extends CustomPainter {
             ..lineTo(10.5, 15.5)
             ..lineTo(17, 8.5),
         );
+      case _Glyph.broom:
+        path(_broomPath());
       case _Glyph.trash:
         line(3.5, 6, 20.5, 6);
         line(9, 3, 15, 3);
@@ -706,6 +713,12 @@ class _MenuIconPainter extends CustomPainter {
         line(8, 12, 16, 12);
         if (glyph == _Glyph.plusCircle) line(12, 8, 12, 16);
       case _Glyph.tag:
+      case _Glyph.tagAdd:
+        if (glyph == _Glyph.tagAdd) {
+          canvas.save();
+          canvas.translate(0, 3);
+          canvas.scale(.8);
+        }
         path(
           Path()
             ..moveTo(3, 3)
@@ -716,6 +729,11 @@ class _MenuIconPainter extends CustomPainter {
             ..close(),
         );
         canvas.drawCircle(const Offset(7.5, 7.5), 1.2, pen);
+        if (glyph == _Glyph.tagAdd) {
+          canvas.restore();
+          line(16, 5, 22, 5);
+          line(19, 2, 19, 8);
+        }
       case _Glyph.hourglass:
         path(
           Path()

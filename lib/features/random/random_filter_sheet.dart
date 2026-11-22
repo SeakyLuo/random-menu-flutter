@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
 import '../../ui/menu_icon.dart';
 import '../../ui/menu_tag.dart';
+import '../../ui/widgets.dart';
 
 enum _TagDestination { pool, preferred, excluded }
 
@@ -203,107 +204,106 @@ class _RandomFilterSheetState extends State<RandomFilterSheet> {
         const MenuSheetHandle(),
         widget.header,
         Flexible(
-          fit: FlexFit.loose,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (tags.isEmpty) ...[
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: Text('还没有菜谱标签，添加后就能按口味挑选。'),
+          child: tags.isEmpty
+              ? EmptyState(
+                  icon: Icons.label_outline,
+                  title: '还没有菜谱标签',
+                  message: '给菜谱添加标签后，就能按口味挑选。',
+                  actionLabel: '去整理菜谱',
+                  onAction: () {
+                    Navigator.pop(context);
+                    widget.onRecipes();
+                  },
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          '长按拖动，也可点选',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      _area(_TagDestination.pool, pool),
+                      const SizedBox(height: 12),
+                      if (largeText) ...[
+                        _area(_TagDestination.preferred, preferred),
+                        const SizedBox(height: 10),
+                        _area(_TagDestination.excluded, excluded),
+                      ] else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _area(
+                                _TagDestination.preferred,
+                                preferred,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _area(_TagDestination.excluded, excluded),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        widget.onRecipes();
-                      },
-                      child: const Text('去整理菜谱'),
+                ),
+        ),
+        if (tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+            child: Row(
+              spacing: 10,
+              children: [
+                SizedBox.square(
+                  dimension: 44,
+                  child: IconButton(
+                    tooltip: '重置筛选',
+                    onPressed: () => setState(_selection.clear),
+                    icon: MenuIcon(
+                      Icons.restart_alt,
+                      size: 22,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
-                ] else ...[
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      '长按拖动，也可点选',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
+                    onPressed: () => Navigator.pop(context, (
+                      _selection.entries
+                          .where(
+                            (entry) => entry.value == _TagDestination.preferred,
+                          )
+                          .map((entry) => entry.key)
+                          .toSet(),
+                      _selection.entries
+                          .where(
+                            (entry) => entry.value == _TagDestination.excluded,
+                          )
+                          .map((entry) => entry.key)
+                          .toSet(),
+                    )),
+                    child: const Text('应用筛选'),
                   ),
-                  _area(_TagDestination.pool, pool),
-                  const SizedBox(height: 12),
-                  if (largeText) ...[
-                    _area(_TagDestination.preferred, preferred),
-                    const SizedBox(height: 10),
-                    _area(_TagDestination.excluded, excluded),
-                  ] else
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: _area(_TagDestination.preferred, preferred),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _area(_TagDestination.excluded, excluded),
-                        ),
-                      ],
-                    ),
-                ],
+                ),
               ],
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-          child: Row(
-            spacing: 10,
-            children: [
-              SizedBox.square(
-                dimension: 44,
-                child: IconButton(
-                  tooltip: '重置筛选',
-                  onPressed: () => setState(_selection.clear),
-                  icon: MenuIcon(
-                    Icons.restart_alt,
-                    size: 22,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () => Navigator.pop(context, (
-                    _selection.entries
-                        .where(
-                          (entry) => entry.value == _TagDestination.preferred,
-                        )
-                        .map((entry) => entry.key)
-                        .toSet(),
-                    _selection.entries
-                        .where(
-                          (entry) => entry.value == _TagDestination.excluded,
-                        )
-                        .map((entry) => entry.key)
-                        .toSet(),
-                  )),
-                  child: const Text('应用筛选'),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }

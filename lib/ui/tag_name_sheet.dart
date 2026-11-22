@@ -9,6 +9,8 @@ Future<String?> showTagNameSheet(
   required List<String> existing,
   bool hierarchical = false,
   String label = '标签',
+  String? hintText,
+  String? actionLabel,
 }) => showMenuBottomSheet<String>(
   context: context,
   isScrollControlled: true,
@@ -18,6 +20,8 @@ Future<String?> showTagNameSheet(
     existing: existing,
     hierarchical: hierarchical,
     label: label,
+    hintText: hintText,
+    actionLabel: actionLabel,
   ),
 );
 
@@ -26,10 +30,14 @@ class _TagNameSheet extends StatefulWidget {
     required this.existing,
     required this.hierarchical,
     required this.label,
+    this.hintText,
+    this.actionLabel,
   });
   final List<String> existing;
   final bool hierarchical;
   final String label;
+  final String? hintText;
+  final String? actionLabel;
 
   @override
   State<_TagNameSheet> createState() => _TagNameSheetState();
@@ -84,12 +92,12 @@ class _TagNameSheetState extends State<_TagNameSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    '新建${widget.label}',
+                    widget.actionLabel ?? '新建${widget.label}',
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
                   ),
                 ),
                 IconButton(
-                  tooltip: '取消新建',
+                  tooltip: widget.actionLabel == null ? '取消新建' : '取消',
                   onPressed: () => Navigator.pop(context),
                   icon: const MenuIcon(Icons.close),
                 ),
@@ -103,12 +111,17 @@ class _TagNameSheetState extends State<_TagNameSheet> {
               textInputAction: TextInputAction.done,
               decoration: InputDecoration(
                 labelText: '${widget.label}名称',
-                hintText: widget.hierarchical ? '例如：日本烤肉' : '例如：下饭菜',
+                hintText:
+                    widget.hintText ??
+                    (widget.hierarchical ? '例如：日本烤肉' : '例如：下饭菜'),
               ),
               onSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 16),
-            FilledButton(onPressed: _submit, child: const Text('创建并选中')),
+            FilledButton(
+              onPressed: _submit,
+              child: Text(widget.actionLabel ?? '创建并选中'),
+            ),
           ],
         ),
       ),

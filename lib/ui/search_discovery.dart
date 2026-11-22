@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'menu_icon.dart';
+import 'widgets.dart';
 
 class SearchDiscovery extends StatelessWidget {
   const SearchDiscovery({
@@ -14,11 +15,13 @@ class SearchDiscovery extends StatelessWidget {
     required this.onRemove,
     required this.onClear,
     required this.onCreate,
+    required this.emptyIcon,
     required this.emptyTitle,
     required this.emptyMessage,
     required this.createLabel,
   });
 
+  final IconData emptyIcon;
   final String emptyTitle, emptyMessage, createLabel;
   final bool libraryEmpty;
   final double bottom;
@@ -33,7 +36,6 @@ class SearchDiscovery extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return _SearchEntrance(
       child: ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -61,12 +63,9 @@ class SearchDiscovery extends StatelessWidget {
             ],
           ),
           if (history.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                '搜索过的关键词会留在这里',
-                style: TextStyle(fontSize: 14, color: scheme.onSurfaceVariant),
-              ),
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: EmptyStateHint('搜索过的关键词会留在这里'),
             )
           else
             Wrap(
@@ -82,30 +81,15 @@ class SearchDiscovery extends StatelessWidget {
                   ),
               ],
             ),
-          if (libraryEmpty) ...[
-            const SizedBox(height: 40),
-            Text(
-              emptyTitle,
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          if (libraryEmpty)
+            EmptyState(
+              icon: emptyIcon,
+              title: emptyTitle,
+              message: emptyMessage,
+              actionIcon: Icons.add,
+              actionLabel: createLabel,
+              onAction: onCreate,
             ),
-            const SizedBox(height: 8),
-            Text(
-              emptyMessage,
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.5,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton(
-                onPressed: onCreate,
-                child: Text(createLabel),
-              ),
-            ),
-          ],
         ],
       ),
     );

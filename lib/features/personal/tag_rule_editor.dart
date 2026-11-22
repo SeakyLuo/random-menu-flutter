@@ -1,13 +1,25 @@
 import '../../ui/menu_bottom_sheet.dart';
+import '../../ui/menu_field_label.dart';
 import '../../ui/tag_selection_field.dart';
 import '../recipes/recipe_search.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
+import '../../core/models.dart';
 import '../../core/tag_patterns.dart';
 import '../../ui/widgets.dart';
 import '../../ui/menu_icon.dart';
+import '../../ui/menu_sheet_button_style.dart';
+import 'tag_rule_backfill_sheet.dart';
 
 enum TagRuleMode { literal, pattern }
+
+typedef _RuleDraft = ({
+  String key,
+  List<String> tags,
+  List<String> keywords,
+  List<String> exclusions,
+});
 
 Future<void> showTagRuleEditor(
   BuildContext context, {
@@ -32,38 +44,57 @@ class _TagRuleEditor extends StatefulWidget {
 }
 
 class _TagRuleEditorState extends State<_TagRuleEditor> {
-  final _key = TextEditingController();
-  final _values = TextEditingController();
+  final _expression = TextEditingController();
+  final _keywords = TextEditingController();
+  final _exclusions = TextEditingController();
+  final _tagsByMode = <TagRuleMode, List<String>>{};
+  late TagRuleMode _mode = widget.mode;
   bool _initialized = false;
   bool _saving = false;
-  bool _leaving = false;
+  bool _previewing = false;
+  bool get _busy => _saving || _previewing;
   bool _confirmDelete = false;
-  bool _confirmDiscard = false;
-  late String _originalValues;
+  bool _confirmingDiscard = false;
+  late String _originalMatch;
+  late String _originalExclusions;
+  late List<String> _originalTags;
+  bool get _pattern => _mode == TagRuleMode.pattern;
+  List<String> get _tags => _tagsByMode[_mode]!;
   bool get _dirty =>
-      _key.text != (widget.existingKey ?? '') ||
-      _values.text != _originalValues;
-  bool get _pattern => widget.mode == TagRuleMode.pattern;
+      _mode != widget.mode ||
+      (_pattern ? _expression.text : _keywords.text) != _originalMatch ||
+      (!_pattern && _exclusions.text != _originalExclusions) ||
+      !listEquals(_tags, _originalTags);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_initialized) {
-      final rules = _pattern
-          ? MenuScope.of(context).data.patternTagRules
-          : MenuScope.of(context).data.tagRules;
-      _key.text = widget.existingKey ?? '';
-      _values.text = widget.existingKey == null
-          ? ''
-          : rules[widget.existingKey]!.join('、');
-      _originalValues = _values.text;
+      final data = MenuScope.of(context).data;
+      final existingKey = widget.existingKey;
+      _tagsByMode[_mode] = existingKey == null
+          ? []
+          : _pattern
+          ? data.patternTagRules[existingKey]!
+          : [existingKey];
+      if (_pattern) {
+        _expression.text = existingKey ?? '';
+      } else if (existingKey != null) {
+        _keywords.text = data.tagRules[existingKey]!.join('、');
+        _exclusions.text = data.tagRuleExclusions[existingKey]?.join('、') ?? '';
+      }
+      _originalMatch = _pattern ? _expression.text : _keywords.text;
+      _originalExclusions = _exclusions.text;
+      _originalTags = _tags;
       _initialized = true;
     }
   }
 
   @override
   void dispose() {
-    _key.dispose();
-    _values.dispose();
+    _expression.dispose();
+    _keywords.dispose();
+    _exclusions.dispose();
     super.dispose();
   }
 
@@ -74,148 +105,310 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
       .toSet()
       .toList();
 
-  Future<void> _save() async {
+  void _selectMode(TagRuleMode mode) {
+    if (_busy || mode == _mode) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _tagsByMode.putIfAbsent(mode, () => _tags);
+      _mode = mode;
+    });
+  }
+
+  _RuleDraft? _draft() {
     final store = MenuScope.of(context);
-    final key = _pattern ? _key.text : _key.text.trim();
-    final values = _split(_values.text);
-    if (key.isEmpty) {
-      showToast(context, _pattern ? '请输入表达式' : '请输入标签名称');
-      return;
+    if (_pattern && _expression.text.trim().isEmpty) {
+      showToast(context, '请输入正则表达式');
+      return null;
     }
-    if (!_pattern && RegExp('[、,，\n]').hasMatch(key)) {
-      showToast(context, '标签名称不能包含分隔符');
-      return;
+    final keywords = _pattern ? const <String>[] : _split(_keywords.text);
+    if (!_pattern && keywords.isEmpty) {
+      showToast(context, '请至少填写一个命中关键词');
+      return null;
     }
-    if (values.isEmpty || (_pattern && values.length > 10)) {
-      showToast(context, _pattern ? '请选择或填写1–10个标签' : '请至少输入一个关键词');
-      return;
+    if (_tags.isEmpty || (_pattern ? _tags.length > 10 : _tags.length != 1)) {
+      showToast(context, _pattern ? '请选择 1–10 个标签' : '关键词模式请选择一个标签');
+      return null;
     }
+    final key = _pattern ? _expression.text : _tags.single;
     final rules = _pattern ? store.data.patternTagRules : store.data.tagRules;
-    if (key != widget.existingKey && rules.containsKey(key)) {
-      showToast(context, '这条规则已存在，请编辑已有规则');
+    if (rules.containsKey(key) &&
+        (_mode != widget.mode || key != widget.existingKey)) {
+      showToast(context, _pattern ? '这条正则已存在' : '该标签已有关键词规则，请编辑已有规则');
+      return null;
+    }
+    return (
+      key: key,
+      tags: _tags,
+      keywords: keywords,
+      exclusions: _pattern ? const [] : _split(_exclusions.text),
+    );
+  }
+
+  void _removeRule(MenuData data, String key) {
+    data.legacyTagRuleIds.remove(
+      MenuData.tagRuleIdentity(
+        key,
+        pattern: widget.mode == TagRuleMode.pattern,
+      ),
+    );
+    if (widget.mode == TagRuleMode.pattern) {
+      data.patternTagRules.remove(key);
+      data.patternTagRuleCreatedAt.remove(key);
+    } else {
+      data.tagRules.remove(key);
+      data.tagRuleCreatedAt.remove(key);
+      data.tagRuleExclusions.remove(key);
+    }
+  }
+
+  void _saveRule(MenuData data, _RuleDraft rule) {
+    final previousKey = widget.existingKey;
+    final originalTimes = widget.mode == TagRuleMode.pattern
+        ? data.patternTagRuleCreatedAt
+        : data.tagRuleCreatedAt;
+    final createdAt = previousKey == null
+        ? DateTime.now().microsecondsSinceEpoch
+        : originalTimes[previousKey];
+    final sameMode = _mode == widget.mode;
+    final target = _pattern ? data.patternTagRules : data.tagRules;
+    final values = _pattern ? rule.tags : rule.keywords;
+    final updated = previousKey != null && sameMode
+        ? {
+            for (final entry in target.entries)
+              if (entry.key == previousKey)
+                rule.key: values
+              else
+                entry.key: entry.value,
+          }
+        : {...target, rule.key: values};
+    if (previousKey != null) {
+      final legacyId =
+          data.legacyTagRuleIds[MenuData.tagRuleIdentity(
+            previousKey,
+            pattern: widget.mode == TagRuleMode.pattern,
+          )];
+      _removeRule(data, previousKey);
+      if (legacyId != null) {
+        data.legacyTagRuleIds[MenuData.tagRuleIdentity(
+              rule.key,
+              pattern: _pattern,
+            )] =
+            legacyId;
+      }
+    }
+    if (_pattern) {
+      data.patternTagRules = updated;
+      if (createdAt != null) data.patternTagRuleCreatedAt[rule.key] = createdAt;
+    } else {
+      data.tagRules = updated;
+      if (createdAt != null) data.tagRuleCreatedAt[rule.key] = createdAt;
+      if (rule.exclusions.isNotEmpty) {
+        data.tagRuleExclusions[rule.key] = rule.exclusions;
+      }
+    }
+    data.recipeTags = {...data.recipeTags, ...rule.tags}.toList();
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final rule = _draft();
+    if (rule == null) return;
+    final store = MenuScope.of(context);
+    setState(() => _saving = true);
+    if (!await _validatePattern(rule.key)) {
+      if (mounted) setState(() => _saving = false);
       return;
     }
-    setState(() => _saving = true);
+    if (!mounted) return;
+    final success = await performAction(
+      context,
+      () => store.update(
+        MenuWriteScope.settings,
+        (draft) => _saveRule(draft, rule),
+      ),
+      success: '规则已保存',
+    );
+    if (!mounted) return;
+    if (success) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _saving = false);
+    }
+  }
+
+  Future<bool> _validatePattern(String key) async {
     if (_pattern) {
       try {
         await validateLegacyPatterns([key]);
       } on FormatException catch (error) {
         if (mounted) {
           showToast(context, error.message);
-          setState(() => _saving = false);
         }
-        return;
+        return false;
       } catch (error, stack) {
         debugPrint('Tag rule validation failed: $error\n$stack');
         if (mounted) {
           showToast(context, '规则校验未完成，请重试');
-          setState(() => _saving = false);
         }
-        return;
+        return false;
       }
-      if (!mounted) return;
     }
-    final success = await performAction(
-      context,
-      () => store.update(MenuWriteScope.settings, (draft) {
-        final target = _pattern ? draft.patternTagRules : draft.tagRules;
-        if (widget.existingKey != null) target.remove(widget.existingKey);
-        target[key] = values;
-        draft.recipeTags = {
-          ...draft.recipeTags,
-          ...(_pattern ? values : [key]),
-        }.toList();
-      }),
-      success: '规则已保存',
-    );
+    return mounted;
+  }
+
+  Future<void> _preview() async {
+    if (_busy) return;
+    final rule = _draft();
+    if (rule == null) return;
+    FocusScope.of(context).unfocus();
+    final store = MenuScope.of(context);
+    setState(() => _previewing = true);
+    if (!await _validatePattern(rule.key)) {
+      if (mounted) setState(() => _previewing = false);
+      return;
+    }
     if (!mounted) return;
-    if (success) {
-      _finish();
-    } else {
-      setState(() => _saving = false);
+    late List<TagRuleBackfillRecipe> recipes;
+    final ready = await performAction(context, () async {
+      recipes = await collectTagRuleBackfill(
+        store.data.recipes,
+        tags: rule.tags,
+        expression: _pattern ? rule.key : null,
+        keywords: rule.keywords,
+        exclusions: rule.exclusions,
+      );
+    });
+    if (!mounted) return;
+    setState(() => _previewing = false);
+    if (!ready) return;
+    if (recipes.isEmpty) {
+      showToast(context, '没有需要补打的菜谱');
+      return;
     }
+    await showTagRuleBackfillSheet(context, recipes: recipes);
   }
 
-  void _finish() {
-    setState(() => _leaving = true);
-    Navigator.pop(context);
-  }
-
-  void _close() {
-    if (_saving) return;
-    if (_confirmDelete || _confirmDiscard) {
-      setState(() {
-        _confirmDelete = false;
-        _confirmDiscard = false;
-      });
-    } else if (_dirty) {
+  Future<void> _close() async {
+    if (_busy || _confirmingDiscard) return;
+    if (_dirty) {
+      _confirmingDiscard = true;
       FocusScope.of(context).unfocus();
-      setState(() => _confirmDiscard = true);
-    } else {
-      _finish();
+      final discard = await confirmAction(
+        context,
+        title: '放弃未保存的修改？',
+        message: '关闭后，本次编辑的内容将丢失。',
+        confirmLabel: '放弃修改',
+      );
+      _confirmingDiscard = false;
+      if (!discard || !mounted) return;
     }
+    Navigator.pop(context);
   }
 
   Future<void> _delete() async {
     setState(() => _saving = true);
     final success = await performAction(
       context,
-      () => MenuScope.of(context).update(MenuWriteScope.settings, (draft) {
-        (_pattern ? draft.patternTagRules : draft.tagRules).remove(
-          widget.existingKey,
-        );
-      }),
+      () => MenuScope.of(context).update(
+        MenuWriteScope.settings,
+        (draft) => _removeRule(draft, widget.existingKey!),
+      ),
       success: '规则已删除',
     );
     if (!mounted) return;
     if (success) {
-      _finish();
+      Navigator.pop(context);
     } else {
       setState(() => _saving = false);
     }
   }
 
+  Widget _conditionField(
+    String label,
+    TextEditingController controller,
+    String hint, {
+    bool required = false,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      MenuFieldLabel(label, isRequired: required),
+      TextField(
+        controller: controller,
+        enabled: !_busy,
+        style: const TextStyle(fontSize: 15),
+        minLines: 1,
+        maxLines: 4,
+        decoration: InputDecoration(hintText: hint),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final confirming = _confirmDelete || _confirmDiscard;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final keywordField = TextField(
-      controller: _pattern ? _key : _values,
-      enabled: !_saving,
-      autofocus: true,
-      minLines: 1,
-      maxLines: 4,
-      decoration: InputDecoration(
-        labelText: '关键词',
-        hintText: _pattern ? '例如：鱼' : '例如：牛肉、猪肉、鸡肉',
-        helperText: _pattern ? null : '多个关键词用顿号、逗号或换行分隔',
-        helperMaxLines: 2,
-      ),
+    const formInset = EdgeInsets.symmetric(horizontal: 8);
+    final conditions = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const MenuFieldLabel('匹配方式', bottomSpacing: 0),
+        RadioGroup<TagRuleMode>(
+          groupValue: _mode,
+          onChanged: (mode) => _selectMode(mode!),
+          child: Row(
+            children: [
+              for (final mode in TagRuleMode.values)
+                Expanded(
+                  child: RadioListTile<TagRuleMode>(
+                    value: mode,
+                    enabled: !_busy,
+                    selected: mode == _mode,
+                    activeColor: colors.primary,
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    title: Text(mode == TagRuleMode.literal ? '关键词' : '正则'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (_pattern)
+          _conditionField('正则表达式', _expression, '例如：.*鱼.*', required: true)
+        else ...[
+          _conditionField('命中关键词', _keywords, '例如：包', required: true),
+          const SizedBox(height: 12),
+          _conditionField('排除关键词', _exclusions, '例如：包心菜、包菜、肚包肉'),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '用顿号、逗号或换行分隔。命中任一排除词即跳过。',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ],
     );
     final data = MenuScope.of(context).data;
     final tagsField = TagSelectionField(
-      label: _pattern ? '添加的标签' : '标签名称',
-      selected: _pattern
-          ? _split(_values.text)
-          : (_key.text.isEmpty ? [] : [_key.text]),
+      label: !_pattern && _tags.length > 1 ? '关键词模式请选择一个标签' : '对应的标签',
+      selected: _tags,
       choices: {
         ...orderedRecipeTags(data),
         ...data.tagRules.keys,
         ...data.patternTagRules.values.expand((tags) => tags),
       }.toList(),
-      busy: _saving,
+      busy: _busy,
       limit: _pattern ? 10 : 1,
-      onChanged: (tags) => setState(() {
-        if (_pattern) {
-          _values.text = tags.join('、');
-        } else {
-          _key.text = tags.join();
-        }
-      }),
+      onChanged: (tags) => setState(() => _tagsByMode[_mode] = tags),
     );
     return PopScope(
-      canPop: _leaving,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _close();
       },
@@ -228,106 +421,35 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _confirmDelete
-                              ? '删除这条规则？'
-                              : _confirmDiscard
-                              ? '放弃未保存的修改？'
-                              : widget.existingKey == null
-                              ? '添加标签规则'
-                              : '编辑标签规则',
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '关闭',
-                        onPressed: _saving ? null : _close,
-                        icon: const MenuIcon(Icons.close),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: confirming
-                          ? Text(
-                              _confirmDelete
-                                  ? '删除“${_pattern ? widget.existingKey : _originalValues}”的自动标签规则？删除后不再使用这条规则，已有菜谱标签不受影响。'
-                                  : '这次修改还没有保存。',
-                              style: const TextStyle(fontSize: 16, height: 1.6),
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                keywordField,
-                                const SizedBox(height: 10),
-                                Text(
-                                  _pattern
-                                      ? '菜名包含关键词或完整匹配表达式时，为未填写标签的菜谱添加以下标签。'
-                                      : '菜名包含任意一个关键词时，为未填写标签的菜谱添加以下标签。',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    height: 1.6,
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 20),
-                                tagsField,
-                              ],
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    spacing: 12,
-                    children: [
-                      if (confirming) ...[
+                  Padding(
+                    padding: formInset,
+                    child: Row(
+                      children: [
                         Expanded(
-                          child: OutlinedButton(
-                            onPressed: _saving ? null : _close,
-                            child: Text(_confirmDelete ? '取消' : '继续编辑'),
-                          ),
-                        ),
-                        Expanded(
-                          child: FilledButton(
-                            style: _confirmDelete
-                                ? FilledButton.styleFrom(
-                                    backgroundColor: colors.error,
-                                    foregroundColor: colors.onError,
-                                  )
-                                : null,
-                            onPressed: _saving
-                                ? null
-                                : _confirmDelete
-                                ? _delete
-                                : _finish,
-                            child: Text(
-                              _confirmDelete
-                                  ? (_saving ? '删除中…' : '删除规则')
-                                  : '放弃修改',
+                          child: Text(
+                            _confirmDelete
+                                ? '删除这条规则？'
+                                : widget.existingKey == null
+                                ? '添加标签规则'
+                                : '编辑标签规则',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
-                      ] else ...[
-                        if (widget.existingKey != null)
+                        if (!_confirmDelete && widget.existingKey != null)
                           IconButton(
                             tooltip: '删除规则',
                             style: IconButton.styleFrom(
                               foregroundColor: colors.error,
-                              minimumSize: const Size(48, 48),
                             ),
-                            onPressed: _saving
+                            onPressed: _busy
                                 ? null
                                 : () {
                                     FocusScope.of(context).unfocus();
@@ -335,14 +457,93 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
                                   },
                             icon: const MenuIcon(Icons.delete_outline),
                           ),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: _saving ? null : _save,
-                            child: Text(_saving ? '保存中…' : '保存'),
-                          ),
+                        IconButton(
+                          tooltip: '关闭',
+                          onPressed: _busy ? null : _close,
+                          icon: const MenuIcon(Icons.close),
                         ),
                       ],
-                    ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: _confirmDelete
+                          ? Padding(
+                              padding: formInset,
+                              child: Text(
+                                '删除“$_originalMatch”的自动标签规则？删除后不再使用这条规则，已有菜谱标签不受影响。',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  height: 1.6,
+                                ),
+                              ),
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Padding(padding: formInset, child: conditions),
+                                const SizedBox(height: 20),
+                                Padding(padding: formInset, child: tagsField),
+                                const SizedBox(height: 16),
+                                const Padding(
+                                  padding: formInset,
+                                  child: Divider(height: 1),
+                                ),
+                                ListTile(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  contentPadding: formInset,
+                                  leading: const MenuIcon(Icons.label_outline),
+                                  title: Text(_previewing ? '正在匹配…' : '补打标签'),
+                                  trailing: const MenuIcon(
+                                    Icons.chevron_right,
+                                    size: 16,
+                                  ),
+                                  onTap: _busy ? null : _preview,
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Padding(
+                    padding: formInset,
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        if (_confirmDelete) ...[
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _saving
+                                  ? null
+                                  : () =>
+                                        setState(() => _confirmDelete = false),
+                              child: const Text('取消'),
+                            ),
+                          ),
+                          Expanded(
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: colors.error,
+                                foregroundColor: colors.onError,
+                              ),
+                              onPressed: _saving ? null : _delete,
+                              child: Text(_saving ? '删除中…' : '删除规则'),
+                            ),
+                          ),
+                        ] else ...[
+                          Expanded(
+                            child: FilledButton(
+                              style: menuSheetButtonStyle(context),
+                              onPressed: _busy ? null : _save,
+                              child: Text(_saving ? '保存中…' : '保存'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
               ),

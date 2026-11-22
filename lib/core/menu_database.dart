@@ -29,10 +29,18 @@ class MenuDatabase {
   MenuDatabase._(this._database);
   final Database _database;
 
-  static Future<MenuDatabase> open(Directory directory) async {
+  Future<void> close() => _database.close();
+
+  static Future<MenuDatabase> open(
+    Directory directory, {
+    bool restoring = false,
+  }) async {
     final database = await openDatabase(
       '${directory.path}/menu.db',
       version: 12,
+      onDowngrade: restoring
+          ? (_, _, _) => throw const FormatException('备份来自更新的版本，请先更新 App。')
+          : null,
       onCreate: (db, _) async {
         for (final statement in _schema) {
           await db.execute(statement);
@@ -103,7 +111,10 @@ class MenuDatabase {
     await database.transaction((txn) async {
       final settings = await txn.query('menu_settings', columns: ['id']);
       if (settings.isNotEmpty) return;
-      final initial = MenuData();
+      final initial = MenuData(
+        recipeTags: const ['冷菜'],
+        tagRules: const {'冷菜': ['凉拌', '冷吃']},
+      )..prepareMealTags();
       final batch = txn.batch();
       for (final table in _tables(initial)) {
         for (final row in table.rows) {
@@ -115,19 +126,27 @@ class MenuDatabase {
     return result;
   }
 
-  Future<MenuData> readForStartup() => _database.transaction((txn) async {
-    final data = await _read(txn);
-    if (data.selectedMenu.isEmpty &&
-        data.recipes.any((recipe) => recipe.hiddenRounds > 0)) {
-      await txn.update('recipes', {
-        'hidden_rounds': 0,
-      }, where: 'hidden_rounds > 0');
-      for (final recipe in data.recipes) {
-        recipe.hiddenRounds = 0;
-      }
-    }
-    return data;
-  });
+  Future<MenuData> readForStartup({bool resetHiddenRounds = true}) =>
+      _database.transaction((txn) async {
+        final data = await _read(txn);
+        if (data.needsMealTagSetup) {
+          const scope = MenuWriteScope.recipesAll;
+          final previous = _tables(data, scope: scope);
+          data.prepareMealTags();
+          await _writeTableChanges(txn, previous, _tables(data, scope: scope));
+        }
+        if (resetHiddenRounds &&
+            data.selectedMenu.isEmpty &&
+            data.recipes.any((recipe) => recipe.hiddenRounds > 0)) {
+          await txn.update('recipes', {
+            'hidden_rounds': 0,
+          }, where: 'hidden_rounds > 0');
+          for (final recipe in data.recipes) {
+            recipe.hiddenRounds = 0;
+          }
+        }
+        return data;
+      });
 
   Future<MenuData> read({
     MenuWriteScope scope = MenuWriteScope.all,
@@ -155,43 +174,14 @@ class MenuDatabase {
       visitPosition: snapshot.position,
     );
     edit(data);
+    if (data.selectedMenu.isEmpty) data.currentMeal = null;
     final next = _tables(
       data,
       scope: scope,
       visitPosition: snapshot.position,
       validateVisitCover: snapshot.coverInVisit,
     );
-    final batch = txn.batch();
-    for (var i = 0; i < next.length; i++) {
-      final before = previous[i];
-      final after = next[i];
-      final oldRows = {for (final row in before.rows) before.key(row): row};
-      final newRows = {for (final row in after.rows) after.key(row): row};
-      for (final entry in oldRows.entries) {
-        if (!newRows.containsKey(entry.key)) {
-          batch.delete(
-            before.name,
-            where: before.where,
-            whereArgs: before.arguments(entry.value),
-          );
-        }
-      }
-      for (final entry in newRows.entries) {
-        final row = entry.value;
-        final old = oldRows[entry.key];
-        if (old == null) {
-          batch.insert(after.name, row);
-        } else if (!_sameRow(old, row)) {
-          batch.update(
-            after.name,
-            row,
-            where: after.where,
-            whereArgs: after.arguments(row),
-          );
-        }
-      }
-    }
-    await batch.commit(noResult: true);
+    await _writeTableChanges(txn, previous, next);
     return data;
   });
 
@@ -205,6 +195,44 @@ class MenuDatabase {
     details: details,
     updateFavorite: updateFavorite,
   );
+}
+
+Future<void> _writeTableChanges(
+  Transaction txn,
+  List<_TableRows> previous,
+  List<_TableRows> next,
+) async {
+  final batch = txn.batch();
+  for (var i = 0; i < next.length; i++) {
+    final before = previous[i];
+    final after = next[i];
+    final oldRows = {for (final row in before.rows) before.key(row): row};
+    final newRows = {for (final row in after.rows) after.key(row): row};
+    for (final entry in oldRows.entries) {
+      if (!newRows.containsKey(entry.key)) {
+        batch.delete(
+          before.name,
+          where: before.where,
+          whereArgs: before.arguments(entry.value),
+        );
+      }
+    }
+    for (final entry in newRows.entries) {
+      final row = entry.value;
+      final old = oldRows[entry.key];
+      if (old == null) {
+        batch.insert(after.name, row);
+      } else if (!_sameRow(old, row)) {
+        batch.update(
+          after.name,
+          row,
+          where: after.where,
+          whereArgs: after.arguments(row),
+        );
+      }
+    }
+  }
+  await batch.commit(noResult: true);
 }
 
 bool _sameRow(Map<String, Object?> before, Map<String, Object?> after) =>

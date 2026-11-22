@@ -109,7 +109,18 @@ Future<({MenuData data, int? position, bool coverInVisit})> _readVisit(
           themeMode: current.themeMode,
           autoTag: current.autoTag,
           tagRules: current.tagRules,
+          tagRuleExclusions: current.tagRuleExclusions,
+          tagRuleCreatedAt: current.tagRuleCreatedAt,
+          legacyTagRuleIds: current.legacyTagRuleIds,
           selectedMenu: current.selectedMenu,
+          currentMeal: current.currentMeal,
+          mealCourseTags: current.mealCourseTags,
+          homeMealTemplateLabel: current.homeMealTemplateLabel,
+          defaultMealTemplate: current.defaultMealTemplate,
+          mealTemplates: current.mealTemplates,
+          mealTemplateCourseTags: current.mealTemplateCourseTags,
+          mealTemplateLimits: current.mealTemplateLimits,
+          mealDefaultLimits: current.mealDefaultLimits,
           recipeDraft: current.recipeDraft,
           recipeDraftSourceId: current.recipeDraftSourceId,
           legacyImagePaths: current.legacyImagePaths,
@@ -119,6 +130,7 @@ Future<({MenuData data, int? position, bool coverInVisit})> _readVisit(
           restaurantSearchHistory: current.restaurantSearchHistory,
           recipeTagSort: current.recipeTagSort,
           patternTagRules: current.patternTagRules,
+          patternTagRuleCreatedAt: current.patternTagRuleCreatedAt,
         )
         ..recipePositions = current.recipePositions
         ..restaurantPositions = current.restaurantPositions

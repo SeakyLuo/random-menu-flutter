@@ -345,15 +345,7 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
                               ),
                             ),
                             if (items.isEmpty && packages.isEmpty)
-                              Text(
-                                '还没有添加菜品',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                              ),
+                              const EmptyStateHint('还没有添加菜品'),
                           ],
                         ),
                         VisitFoodGroups(

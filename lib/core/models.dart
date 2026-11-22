@@ -307,6 +307,40 @@ class Restaurant {
   };
 }
 
+typedef MealCounts = Map<String, int>;
+typedef CurrentMeal = ({
+  String template,
+  MealCounts counts,
+  Map<String, int?> limitOverrides,
+});
+
+const MealCounts defaultMealCounts = {
+  'meat': 1,
+  'vegetable': 1,
+  'soup': 1,
+  'staple': 1,
+  'dessert': 0,
+  'fruit': 0,
+};
+
+// A stored number enables the limit. The current plan supplies its quantity.
+const mealLimitEnabled = 1;
+const defaultMealLimits = {'staple': mealLimitEnabled};
+
+const homeMealTemplateName = '家常一餐';
+
+const _starterMealTags = {
+  'meat': ['荤菜', '荤'],
+  'vegetable': ['素菜', '素'],
+  'soup': ['汤', '汤类', '汤羹'],
+  'staple': ['主食'],
+  'dessert': ['甜品', '甜点', '甜食'],
+  'fruit': ['水果'],
+};
+
+String mealTagKey(String tag) => 'tag:$tag';
+String mealCustomTag(String key) => key.substring('tag:'.length);
+
 class MenuData {
   MenuData({
     this.recipes = const [],
@@ -318,7 +352,18 @@ class MenuData {
     this.themeMode = 'system',
     this.autoTag = true,
     this.tagRules = const {},
+    this.tagRuleExclusions = const {},
+    this.tagRuleCreatedAt = const {},
+    this.legacyTagRuleIds = const {},
     this.selectedMenu = const [],
+    this.currentMeal,
+    this.mealCourseTags,
+    this.homeMealTemplateLabel = homeMealTemplateName,
+    this.defaultMealTemplate,
+    this.mealTemplates = const {},
+    this.mealTemplateCourseTags = const {},
+    this.mealTemplateLimits = const {},
+    this.mealDefaultLimits = const {},
     this.recipeDraft,
     this.recipeDraftSourceId,
     this.legacyImagePaths = const [],
@@ -328,6 +373,7 @@ class MenuData {
     this.restaurantSearchHistory = const [],
     this.recipeTagSort = 'default',
     this.patternTagRules = const {},
+    this.patternTagRuleCreatedAt = const {},
   });
   // Stable catalog identities are internal; portable backups retain names.
   Map<String, int> recipePositions = {};
@@ -343,7 +389,21 @@ class MenuData {
   String themeMode;
   bool autoTag;
   Map<String, List<String>> tagRules;
+  Map<String, List<String>> tagRuleExclusions;
+  Map<String, int> tagRuleCreatedAt;
+  Map<String, int> legacyTagRuleIds;
+
+  static String tagRuleIdentity(String key, {required bool pattern}) =>
+      '${pattern ? 'pattern' : 'literal'}:$key';
   List<String> selectedMenu;
+  CurrentMeal? currentMeal;
+  Map<String, List<String>>? mealCourseTags;
+  String homeMealTemplateLabel;
+  String? defaultMealTemplate;
+  Map<String, MealCounts> mealTemplates;
+  Map<String, Map<String, String?>> mealTemplateCourseTags;
+  Map<String, Map<String, int?>> mealTemplateLimits;
+  Map<String, int?> mealDefaultLimits;
   Recipe? recipeDraft;
   String? recipeDraftSourceId;
   List<String> legacyImagePaths;
@@ -353,11 +413,37 @@ class MenuData {
   List<String> restaurantSearchHistory;
   String recipeTagSort;
   Map<String, List<String>> patternTagRules;
+  Map<String, int> patternTagRuleCreatedAt;
+
+  String mealTemplateLabel(String key) =>
+      key == homeMealTemplateName ? homeMealTemplateLabel : key;
+
+  String get preferredMealTemplate =>
+      defaultMealTemplate ??
+      mealTemplates.keys
+          .where((key) => key != homeMealTemplateName)
+          .lastOrNull ??
+      homeMealTemplateName;
+
+  String? mealCourseTagFor(String? template, String course) {
+    final overrides = mealTemplateCourseTags[template];
+    if (overrides != null && overrides.containsKey(course)) {
+      return overrides[course];
+    }
+    return mealCourseTags![course]!.firstOrNull;
+  }
+
   Future<List<String>> inferRecipeTags(String name) async {
     if (!autoTag) return [];
     final result = <String>{};
     for (final rule in tagRules.entries) {
-      if (rule.value.any(name.contains)) result.add(rule.key);
+      if (matchesTagKeywords(
+        name,
+        rule.value,
+        tagRuleExclusions[rule.key] ?? const [],
+      )) {
+        result.add(rule.key);
+      }
     }
     final matched = await matchLegacyPatterns(
       patternTagRules.keys.toList(),
@@ -384,7 +470,51 @@ class MenuData {
     if (j['version'] != 12) {
       throw const FormatException('Unsupported menu format');
     }
+    final courseTags = j['mealCourseTags'] as Map<String, dynamic>?;
+    final meal = j['currentMeal'] as Map<String, dynamic>?;
+    final templates =
+        (j['mealTemplates'] as Map<String, dynamic>?)?.map(
+          (name, counts) =>
+              MapEntry(name, Map<String, int>.from(counts as Map)),
+        ) ??
+        <String, MealCounts>{};
+    final savedLimits = j['mealTemplateLimits'] as Map<String, dynamic>?;
+    final savedDefaults = j['mealDefaultLimits'] as Map<String, dynamic>?;
+    final previousLimits =
+        (j['mealCourseLimits'] as Map<String, dynamic>?)?.cast<String, int>() ??
+        {'staple': ?(j['mealStapleLimit'] as int?)};
+    final templateLimits =
+        savedLimits?.map(
+          (name, limits) =>
+              MapEntry(name, Map<String, int?>.from(limits as Map)),
+        ) ??
+        <String, Map<String, int?>>{};
     return MenuData(
+      homeMealTemplateLabel:
+          j['homeMealTemplateLabel'] as String? ?? homeMealTemplateName,
+      defaultMealTemplate: j['defaultMealTemplate'] as String?,
+      mealTemplateCourseTags:
+          (j['mealTemplateCourseTags'] as Map<String, dynamic>?)?.map(
+            (name, tags) =>
+                MapEntry(name, Map<String, String?>.from(tags as Map)),
+          ) ??
+          const {},
+      currentMeal: meal == null
+          ? null
+          : (
+              template: meal['template'] as String,
+              counts: Map<String, int>.from(meal['counts'] as Map),
+              limitOverrides:
+                  (meal['limitOverrides'] as Map<String, dynamic>?)
+                      ?.cast<String, int?>() ??
+                  const {},
+            ),
+      mealTemplateLimits: templateLimits,
+      mealDefaultLimits: savedDefaults?.cast<String, int?>() ?? previousLimits,
+      mealCourseTags: courseTags?.map(
+        (id, tags) => MapEntry(id, List<String>.from(tags as List)),
+      ),
+      mealTemplates: templates,
       recipeDraftSourceId: j['recipeDraftSourceId'] as String?,
       legacyImagePaths: List<String>.from(j['legacyImagePaths'] as List),
       recipeDraft: j['recipeDraft'] == null
@@ -402,6 +532,9 @@ class MenuData {
       patternTagRules: (j['patternTagRules'] as Map<String, dynamic>).map(
         (k, v) => MapEntry(k, List<String>.from(v as List)),
       ),
+      patternTagRuleCreatedAt: Map<String, int>.from(
+        j['patternTagRuleCreatedAt'] as Map? ?? const {},
+      ),
       recipes: (j['recipes'] as List)
           .map((e) => Recipe.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -418,8 +551,127 @@ class MenuData {
       tagRules: (j['tagRules'] as Map<String, dynamic>).map(
         (k, v) => MapEntry(k, List<String>.from(v as List)),
       ),
+      tagRuleExclusions:
+          (j['tagRuleExclusions'] as Map<String, dynamic>?)?.map(
+            (tag, words) => MapEntry(tag, List<String>.from(words as List)),
+          ) ??
+          {},
+      tagRuleCreatedAt: Map<String, int>.from(
+        j['tagRuleCreatedAt'] as Map? ?? const {},
+      ),
+      legacyTagRuleIds: Map<String, int>.from(
+        j['legacyTagRuleIds'] as Map? ?? const {},
+      ),
     );
   }
+  bool get needsMealTagSetup => mealCourseTags?.containsKey('fruit') != true;
+
+  void prepareMealTags() {
+    mealTemplates = {};
+    defaultMealTemplate = null;
+    mealTemplateCourseTags = {
+      homeMealTemplateName: ?mealTemplateCourseTags[homeMealTemplateName],
+    };
+    mealTemplateLimits = {
+      homeMealTemplateName: ?mealTemplateLimits[homeMealTemplateName],
+    };
+    final previous = mealCourseTags;
+    if (previous != null) {
+      final combined = previous['dessert']!;
+      final fruitOnly = combined.length == 1 && combined.single == '水果';
+      final dessert = fruitOnly ? <String>[] : combined.take(1).toList();
+      final fruit = fruitOnly ? combined : combined.skip(1).toList();
+      mealCourseTags = {...previous, 'dessert': dessert, 'fruit': fruit};
+      return;
+    }
+
+    final used = {for (final recipe in recipes) ...recipe.tags};
+    final known = recipeTags.toSet();
+    final courses = {
+      for (final entry in _starterMealTags.entries)
+        entry.key: [
+          entry.value.where(used.contains).firstOrNull ??
+              entry.value.where(known.contains).firstOrNull ??
+              entry.value.first,
+        ],
+    };
+    mealCourseTags = courses;
+    recipeTags = {
+      ...recipeTags,
+      ...courses.values.expand((tags) => tags),
+    }.toList();
+  }
+
+  void updateMealTag(String name, {String? replacement}) {
+    final key = mealTagKey(name);
+    Map<String, T> updateCounts<T>(Map<String, T> counts) => {
+      for (final count in counts.entries)
+        if (count.key != key)
+          count.key: count.value
+        else if (replacement != null)
+          mealTagKey(replacement): count.value,
+    };
+    mealCourseTags = {
+      for (final entry in mealCourseTags!.entries)
+        entry.key: [
+          for (final tag in entry.value)
+            if (tag != name) tag else ?replacement,
+        ],
+    };
+    mealTemplateCourseTags = mealTemplateCourseTags.map(
+      (template, tags) => MapEntry(
+        template,
+        tags.map(
+          (course, tag) => MapEntry(course, tag == name ? replacement : tag),
+        ),
+      ),
+    );
+    mealDefaultLimits = updateCounts(mealDefaultLimits);
+    mealTemplateLimits = mealTemplateLimits.map(
+      (name, limits) => MapEntry(name, updateCounts(limits)),
+    );
+    mealTemplates = mealTemplates.map(
+      (name, counts) => MapEntry(name, updateCounts(counts)),
+    );
+    if (currentMeal case final meal?) {
+      currentMeal = (
+        template: meal.template,
+        counts: updateCounts(meal.counts),
+        limitOverrides: updateCounts(meal.limitOverrides),
+      );
+    }
+  }
+
+  Map<String, int?> get effectiveMealDefaultLimits => {
+    ...defaultMealLimits,
+    ...mealDefaultLimits,
+  };
+
+  Map<String, int?> effectiveMealLimits(String templateName) => {
+    ...effectiveMealDefaultLimits,
+    ...?mealTemplateLimits[templateName],
+  };
+
+  Set<String> limitedMealCourses(
+    String templateName, {
+    Map<String, int?> overrides = const {},
+  }) => {
+    for (final entry in {
+      ...effectiveMealLimits(templateName),
+      ...overrides,
+    }.entries)
+      if (entry.value != null) entry.key,
+  };
+
+  Map<String, Object>? get currentMealJson => switch (currentMeal) {
+    final meal? => {
+      'template': meal.template,
+      'counts': meal.counts,
+      if (meal.limitOverrides.isNotEmpty) 'limitOverrides': meal.limitOverrides,
+    },
+    null => null,
+  };
+
   Map<String, dynamic> toJson() => {
     'version': 12,
     'recipes': recipes.map((e) => e.toJson()).toList(),
@@ -431,7 +683,18 @@ class MenuData {
     'themeMode': themeMode,
     'autoTag': autoTag,
     'tagRules': tagRules,
+    'tagRuleExclusions': tagRuleExclusions,
+    'tagRuleCreatedAt': tagRuleCreatedAt,
+    'legacyTagRuleIds': legacyTagRuleIds,
     'selectedMenu': selectedMenu,
+    'currentMeal': currentMealJson,
+    'mealCourseTags': mealCourseTags,
+    'homeMealTemplateLabel': homeMealTemplateLabel,
+    'defaultMealTemplate': defaultMealTemplate,
+    'mealTemplates': mealTemplates,
+    'mealTemplateCourseTags': mealTemplateCourseTags,
+    'mealTemplateLimits': mealTemplateLimits,
+    'mealDefaultLimits': mealDefaultLimits,
     'recipeDraft': recipeDraft?.toJson(),
     'recipeDraftSourceId': recipeDraftSourceId,
     'legacyImagePaths': legacyImagePaths,
@@ -441,5 +704,6 @@ class MenuData {
     'restaurantSearchHistory': restaurantSearchHistory,
     'recipeTagSort': recipeTagSort,
     'patternTagRules': patternTagRules,
+    'patternTagRuleCreatedAt': patternTagRuleCreatedAt,
   };
 }

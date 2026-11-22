@@ -131,6 +131,7 @@ class _PersonalListPageState extends State<PersonalListPage> {
                       message: widget.kind == PersonalListKind.dislikes
                           ? '记下不喜欢的食材和口味。'
                           : '先记下名字，留给下一次期待。',
+                      actionIcon: Icons.add,
                       actionLabel: '添加记录',
                       onAction: _edit,
                     )

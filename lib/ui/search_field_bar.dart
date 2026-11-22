@@ -9,11 +9,15 @@ class SearchFieldBar extends StatelessWidget {
     required this.focusNode,
     required this.onSubmitted,
     required this.hintText,
-    required this.onClose,
+    this.onClose,
+    this.autofocus = true,
+    this.closeLabel = '关闭搜索',
   });
 
   final String hintText;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
+  final bool autofocus;
+  final String closeLabel;
   final TextEditingController controller;
   final FocusNode focusNode;
   final ValueChanged<String> onSubmitted;
@@ -39,7 +43,7 @@ class SearchFieldBar extends StatelessWidget {
           builder: (context, value, _) => TextField(
             controller: controller,
             focusNode: focusNode,
-            autofocus: true,
+            autofocus: autofocus,
             style: const TextStyle(fontSize: 16, height: 1.4),
             textAlignVertical: TextAlignVertical.center,
             textInputAction: TextInputAction.search,
@@ -89,23 +93,37 @@ class SearchFieldBar extends StatelessWidget {
     return Row(
       children: [
         Expanded(child: field),
-        const SizedBox(width: 8),
-        GlassSurface(
-          radius: 24,
-          shadowOpacity: .4,
-          borderColor: dark ? const Color(0x24ffffff) : const Color(0xe6ffffff),
-          gradientColors: dark
-              ? const [Color(0xf51c2b24), Color(0xeb1a2822)]
-              : const [Color(0xf5ffffff), Color(0xebf7faf8)],
-          child: SizedBox.square(
+        if (onClose case final close?) ...[
+          const SizedBox(width: 8),
+          SizedBox.square(
             dimension: 48,
             child: IconButton(
-              tooltip: '关闭搜索',
-              onPressed: onClose,
-              icon: MenuIcon(Icons.close, size: 22, color: scheme.onSurface),
+              tooltip: closeLabel,
+              onPressed: close,
+              padding: EdgeInsets.zero,
+              icon: GlassSurface(
+                radius: 20,
+                shadowOpacity: .4,
+                borderColor: dark
+                    ? const Color(0x24ffffff)
+                    : const Color(0xe6ffffff),
+                gradientColors: dark
+                    ? const [Color(0xf51c2b24), Color(0xeb1a2822)]
+                    : const [Color(0xf5ffffff), Color(0xebf7faf8)],
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Center(
+                    child: MenuIcon(
+                      Icons.close,
+                      size: 18,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }

@@ -5,6 +5,7 @@ import '../../core/menu_store.dart';
 import '../../ui/library_widgets.dart';
 import '../../ui/widgets.dart';
 import 'recipe_editor.dart';
+import 'recipe_empty_state.dart';
 import 'recipe_grid.dart';
 import 'recipe_search_page.dart';
 
@@ -71,7 +72,9 @@ class RecipesPageState extends State<RecipesPage>
 
   @override
   Widget build(BuildContext context) {
-    final data = MenuScope.of(context).data;
+    final store = MenuScope.of(context);
+    final data = store.data;
+    const physics = AlwaysScrollableScrollPhysics();
     final sorted = [...data.recipes]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return MenuPage(
@@ -137,31 +140,50 @@ class RecipesPageState extends State<RecipesPage>
                 for (final tag in <String?>[null, ..._tags])
                   _RecipeTab(
                     key: ValueKey<String?>(tag),
-                    child: Builder(
-                      builder: (context) {
-                        final recipes = sorted
-                            .where((r) => tag == null || r.tags.contains(tag))
-                            .toList();
-                        return recipes.isEmpty
-                            ? EmptyState(
-                                icon: Icons.edit_note,
-                                title: tag == null ? '从一道拿手菜开始' : '这个标签下还没有菜谱',
-                                message: '点击右上角的＋添加菜谱，记下喜欢的味道。',
-                                actionLabel: '添加菜谱',
-                                onAction: () => editRecipe(context),
-                              )
-                            : RecipeGrid(
-                                controller: _scrolls.putIfAbsent(
-                                  tag,
-                                  ScrollController.new,
-                                ),
-                                recipes: recipes,
-                                showCount: true,
-                                scrollKey: PageStorageKey(
-                                  'recipes:${tag ?? 'all'}',
-                                ),
-                              );
-                      },
+                    child: MenuPullToRefresh(
+                      onRefresh: () =>
+                          store.reload(scope: MenuWriteScope.recipesAll),
+                      child: Builder(
+                        builder: (context) {
+                          if (sorted.isEmpty) {
+                            return const Padding(
+                              padding: EdgeInsets.fromLTRB(16, 0, 16, 90),
+                              child: RecipeEmptyState(physics: physics),
+                            );
+                          }
+                          final recipes = sorted
+                              .where((r) => tag == null || r.tags.contains(tag))
+                              .toList();
+                          return recipes.isEmpty
+                              ? EmptyState(
+                                  physics: physics,
+                                  icon: Icons.edit_note,
+                                  title: '这个标签下还没有菜谱',
+                                  message: '给新菜谱添加这个标签，就能在这里找到它。',
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    24,
+                                    16,
+                                    114,
+                                  ),
+                                  actionIcon: Icons.add,
+                                  actionLabel: '添加菜谱',
+                                  onAction: () => editRecipe(context),
+                                )
+                              : RecipeGrid(
+                                  physics: physics,
+                                  controller: _scrolls.putIfAbsent(
+                                    tag,
+                                    ScrollController.new,
+                                  ),
+                                  recipes: recipes,
+                                  showCount: true,
+                                  scrollKey: PageStorageKey(
+                                    'recipes:${tag ?? 'all'}',
+                                  ),
+                                );
+                        },
+                      ),
                     ),
                   ),
               ],

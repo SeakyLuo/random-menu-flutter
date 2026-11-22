@@ -2,7 +2,6 @@ import '../../ui/library_layout.dart';
 import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
 import '../../core/models.dart';
-import '../../ui/menu_icon.dart';
 import '../../ui/retained_tab_view.dart';
 import '../../ui/widgets.dart';
 import 'recipe_detail_page.dart';
@@ -234,6 +233,7 @@ class _RecipeSearchPageState extends State<RecipeSearchPage> {
                       Positioned.fill(
                         child: term.isEmpty
                             ? SearchDiscovery(
+                                emptyIcon: Icons.edit_note,
                                 emptyTitle: '先收下一道喜欢的菜',
                                 emptyMessage: '添加菜谱后，就能按菜名和备注查找。',
                                 createLabel: '添加菜谱',
@@ -348,64 +348,35 @@ class _RecipeSearchPageState extends State<RecipeSearchPage> {
     bool libraryEmpty = false,
     required RecipeSearchField scope,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    return EmptyState(
+      icon: libraryEmpty ? Icons.edit_note : Icons.search_off,
+      title: libraryEmpty ? '先收下一道喜欢的菜' : '没有找到相关菜谱',
+      message: libraryEmpty
+          ? '添加菜谱后，就能按菜名和备注查找。'
+          : scope == RecipeSearchField.all
+          ? '试试更短的关键词。'
+          : '没有${_labels[scope]}包含“$_query”的菜谱。',
       padding: EdgeInsets.fromLTRB(
-        28,
-        40,
-        28,
+        16,
+        24,
+        16,
         SearchFieldBar.clearance(context),
       ),
-      children: [
-        Center(
-          child: MenuIcon(
-            libraryEmpty ? Icons.edit_note : Icons.search_off,
-            size: 40,
-            color: scheme.onSurfaceVariant.withValues(alpha: .65),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          libraryEmpty ? '先收下一道喜欢的菜' : '没有找到相关菜谱',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          libraryEmpty
-              ? '添加菜谱后，就能按菜名和备注查找。'
-              : scope == RecipeSearchField.all
-              ? '试试更短的关键词。'
-              : '没有${_labels[scope]}包含“$_query”的菜谱。',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 14,
-            height: 1.5,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 20),
-        if (libraryEmpty)
-          Center(
-            child: FilledButton(
-              onPressed: () {
-                _focus.unfocus();
-                editRecipe(context);
-              },
-              child: const Text('添加菜谱'),
-            ),
-          )
-        else if (scope != RecipeSearchField.all)
-          Center(
-            child: TextButton(
-              onPressed: () => _changeScope(RecipeSearchField.all),
-              child: const Text('搜索全部'),
-            ),
-          ),
-        if (!libraryEmpty && scope == RecipeSearchField.all)
-          Center(
-            child: TextButton(onPressed: _rewrite, child: const Text('换个关键词')),
+      actionLabel: libraryEmpty ? '添加菜谱' : null,
+      actionIcon: libraryEmpty ? Icons.add : null,
+      onAction: libraryEmpty
+          ? () {
+              _focus.unfocus();
+              editRecipe(context);
+            }
+          : null,
+      actions: [
+        if (!libraryEmpty)
+          TextButton(
+            onPressed: scope == RecipeSearchField.all
+                ? _rewrite
+                : () => _changeScope(RecipeSearchField.all),
+            child: Text(scope == RecipeSearchField.all ? '换个关键词' : '搜索全部'),
           ),
       ],
     );

@@ -88,11 +88,15 @@ class _LegacyMenu {
     );
     _unique(restaurants.map((restaurant) => restaurant.id));
     final rules = <String, List<String>>{};
+    final ruleIds = <String, int>{};
     final catalog = <String>{...recipes.expand((recipe) => recipe.tags)};
     for (final rawRule in originals['autoTagMap.json'] as List) {
       final rule = LegacyObject(rawRule, {'id', 'keyword', 'tags'});
-      rule.integer('id');
+      final id = rule.integer('id');
       final keyword = rule.text('keyword', required: true);
+      final identity = MenuData.tagRuleIdentity(keyword, pattern: true);
+      final previousId = ruleIds[identity];
+      if (previousId == null || id > previousId) ruleIds[identity] = id;
       final tags = rule.list('tags').map((tag) => _tag(tag, false)).toList();
       rules[keyword] = {...?rules[keyword], ...tags}.toList();
       catalog.addAll(tags);
@@ -116,6 +120,7 @@ class _LegacyMenu {
           : null,
       recipeTags: catalog.toList(),
       patternTagRules: rules,
+      legacyTagRuleIds: ruleIds,
     );
   }
 

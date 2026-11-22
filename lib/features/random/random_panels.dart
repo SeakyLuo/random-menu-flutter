@@ -1,14 +1,18 @@
 import '../../ui/menu_bottom_sheet.dart';
-import 'dart:math' show min;
+import 'dart:math' show Random, min;
 import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
 import '../../core/models.dart';
-import '../../ui/menu_icon.dart';
 import '../../ui/glass_surface.dart';
+import '../../ui/menu_icon.dart';
+import '../../ui/menu_sheet_button_style.dart';
+import '../../ui/library_widgets.dart';
 import '../../ui/widgets.dart';
 import '../../ui/rolling_count.dart';
 import '../recipes/recipe_detail_page.dart';
-import '../recipes/recipe_editor.dart';
+import '../recipes/recipe_grid.dart';
+import 'random_meal.dart';
+import 'random_picker_sheet.dart';
 import 'random_recipe_card.dart';
 export 'random_filter_sheet.dart';
 
@@ -16,10 +20,11 @@ Future<T?> showHomeSheet<T>(
   BuildContext context, {
   required Widget child,
   bool fitContent = false,
+  bool? showDragHandle,
 }) => showMenuBottomSheet<T>(
   context: context,
   isScrollControlled: true,
-  showDragHandle: !fitContent,
+  showDragHandle: showDragHandle ?? !fitContent,
   useSafeArea: true,
   backgroundColor: Theme.of(context).colorScheme.surface,
   builder: (sheetContext) => LayoutBuilder(
@@ -44,9 +49,23 @@ Future<T?> showHomeSheet<T>(
 );
 
 class HomeSheetHeader extends StatelessWidget {
-  const HomeSheetHeader(this.title, {super.key, this.count});
+  const HomeSheetHeader(
+    this.title, {
+    super.key,
+    this.count,
+    this.action,
+    this.showClose = true,
+  });
   final String title;
   final int? count;
+  final Widget? action;
+  final bool showClose;
+  TextStyle _countStyle(BuildContext context) => TextStyle(
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+  );
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
@@ -60,34 +79,53 @@ class HomeSheetHeader extends StatelessWidget {
               children: [
                 Text(title),
                 if (count != null) ...[
-                  const Text(' · '),
-                  RollingCount(value: count!),
-                  const Text(' 道菜'),
+                  const SizedBox(width: 10),
+                  RollingCount(value: count!, style: _countStyle(context)),
+                  Text(' 道', style: _countStyle(context)),
                 ],
               ],
             ),
           ),
         ),
-        IconButton(
-          tooltip: '关闭',
-          onPressed: () => Navigator.pop(context),
-          icon: const MenuIcon(Icons.close),
-        ),
+        ?action,
+        if (showClose)
+          IconButton(
+            tooltip: '关闭',
+            onPressed: () => Navigator.pop(context),
+            icon: const MenuIcon(Icons.close),
+          ),
       ],
     ),
   );
 }
 
+enum RandomMenuAction { recipes }
+
 class RandomMenuSheet extends StatefulWidget {
-  const RandomMenuSheet({super.key, required this.onRemoved});
+  const RandomMenuSheet({
+    super.key,
+    required this.onRemoved,
+    required this.onStartMeal,
+    required this.onRandom,
+    required this.matches,
+    required this.onFilter,
+    required this.filterCount,
+  });
   final ValueChanged<Iterable<String>> onRemoved;
+  final VoidCallback onStartMeal;
+  final Future<void> Function() onRandom;
+  final bool Function(Recipe) matches;
+  final Future<bool> Function({VoidCallback? onRecipes}) onFilter;
+  final ValueGetter<int> filterCount;
   @override
   State<RandomMenuSheet> createState() => _RandomMenuSheetState();
 }
 
 class _RandomMenuSheetState extends State<RandomMenuSheet> {
+  final _random = Random();
   bool _busy = false;
-  Future<void> _change(
+
+  Future<bool> _change(
     void Function(MenuData) edit, {
     Iterable<String> removed = const [],
   }) async {
@@ -98,6 +136,68 @@ class _RandomMenuSheetState extends State<RandomMenuSheet> {
     );
     if (saved) widget.onRemoved(removed);
     if (mounted) setState(() => _busy = false);
+    return saved;
+  }
+
+  Future<void> _swapDish(Recipe recipe) async {
+    if (_busy) return;
+    final removed = <String>[];
+    final saved = await _change((draft) {
+      final index = draft.selectedMenu.indexOf(recipe.id);
+      if (index < 0) return;
+      final plan = mealPlanFor(draft);
+      final options = MealOptions(
+        draft,
+        widget.matches,
+        plan.counts,
+        templateName: plan.template,
+        limitOverrides: plan.limitOverrides,
+      );
+      final selected = draft.selectedMenu.toSet();
+      final alternatives = options.menuAlternatives(
+        recipe,
+        draft.recipes.where(
+          (item) =>
+              !selected.contains(item.id) &&
+              item.hiddenRounds == 0 &&
+              widget.matches(item),
+        ),
+      );
+      if (alternatives.isEmpty) return;
+      draft.selectedMenu[index] =
+          alternatives[_random.nextInt(alternatives.length)].id;
+      removed.add(recipe.id);
+    }, removed: removed);
+    if (mounted && saved && removed.isEmpty) {
+      showToast(context, '没有符合条件的菜可换');
+    }
+  }
+
+  Future<void> _randomize() async {
+    setState(() => _busy = true);
+    await widget.onRandom();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _filter() async {
+    final changed = await widget.onFilter(
+      onRecipes: () => Navigator.pop(context, RandomMenuAction.recipes),
+    );
+    if (mounted && changed) setState(() {});
+  }
+
+  Future<void> _clearMenu(List<Recipe> menu) async {
+    final confirmed = await confirmAction(
+      context,
+      title: '清空菜单？',
+      message: '菜单中的菜品将全部移出，菜谱和收藏会保留。',
+      confirmLabel: '确认清空',
+    );
+    if (!mounted || !confirmed) return;
+    await _change(
+      (data) => data.selectedMenu.clear(),
+      removed: menu.map((recipe) => recipe.id).toList(),
+    );
   }
 
   @override
@@ -107,182 +207,114 @@ class _RandomMenuSheetState extends State<RandomMenuSheet> {
     final menu = store.data.selectedMenu.reversed
         .map((id) => recipes[id]!)
         .toList();
+    final isEmpty = menu.isEmpty;
+    final addDish = _busy
+        ? null
+        : () => showRandomPickerSheet(context, onRemoved: widget.onRemoved);
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        HomeSheetHeader('菜单', count: menu.length),
-        Expanded(
-          child: menu.isEmpty
-              ? const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        MenuIcon(Icons.restaurant_menu, size: 42),
-                        SizedBox(height: 16),
-                        Text('菜单里还没有菜', style: TextStyle(fontSize: 20)),
-                        SizedBox(height: 8),
-                        Text(
-                          '随机挑一道，或者直接添加这餐想吃的菜。',
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
+        HomeSheetHeader(
+          '菜单',
+          count: isEmpty ? null : menu.length,
+          showClose: false,
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PageActionButton(
+                icon: Icons.shuffle,
+                label: '随机',
+                onPressed: _busy || recipes.isEmpty ? null : _randomize,
+              ),
+              PageActionButton(
+                icon: Icons.filter_alt_outlined,
+                label: '筛选菜谱',
+                badgeCount: widget.filterCount(),
+                onPressed: _busy ? null : _filter,
+              ),
+              PageActionButton(
+                icon: Icons.cleaning_services_outlined,
+                label: '清空菜单',
+                onPressed: _busy || isEmpty ? null : () => _clearMenu(menu),
+              ),
+            ],
+          ),
+        ),
+        Flexible(
+          child: isEmpty
+              ? const SizedBox(
+                  height: 200,
+                  child: EmptyState(
+                    icon: Icons.restaurant_menu,
+                    title: '菜单里还没有菜',
+                    message: '选几道这餐想吃的菜。',
                   ),
                 )
-              : GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                  ),
-                  itemCount: menu.length,
-                  itemBuilder: (context, index) {
-                    final recipe = menu[index];
-                    return ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          RecipeCover(recipe: recipe),
-                          Positioned.fill(
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                onTap: _busy
-                                    ? null
-                                    : () =>
-                                          showRecipeDetail(context, recipe.id),
+              : RecipeGrid(
+                  recipes: menu,
+                  bottom: 8,
+                  shrinkWrap: true,
+                  cardBuilder: (recipe) {
+                    final hasPhoto = recipe.imagePaths.isNotEmpty;
+                    return RandomRecipeCard(
+                      recipe: recipe,
+                      compact: true,
+                      showAvailability: false,
+                      actionInset: 0,
+                      onOpen: _busy
+                          ? null
+                          : () => showRecipeDetail(context, recipe.id),
+                      leading: _MenuDishAction(
+                        icon: Icons.casino_outlined,
+                        tooltip: '换掉${recipe.name}',
+                        hasPhoto: hasPhoto,
+                        leading: true,
+                        onPressed: _busy ? null : () => _swapDish(recipe),
+                      ),
+                      trailing: _MenuDishAction(
+                        icon: Icons.delete_outline,
+                        tooltip: '移除${recipe.name}',
+                        hasPhoto: hasPhoto,
+                        onPressed: _busy
+                            ? null
+                            : () => _change(
+                                (d) => d.selectedMenu.remove(recipe.id),
+                                removed: [recipe.id],
                               ),
-                            ),
-                          ),
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            child: IgnorePointer(
-                              child: Container(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  36,
-                                  12,
-                                  12,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      recipe.imagePaths.isEmpty
-                                          ? Theme.of(
-                                              context,
-                                            ).colorScheme.surface
-                                          : const Color(0xa6000000),
-                                    ],
-                                  ),
-                                ),
-                                child: Text(
-                                  recipe.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: recipe.imagePaths.isEmpty
-                                        ? Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface
-                                        : Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: 0,
-                            right: 0,
-                            child: IconButton(
-                              tooltip: '移除${recipe.name}',
-                              onPressed: _busy
-                                  ? null
-                                  : () => _change(
-                                      (d) => d.selectedMenu.remove(recipe.id),
-                                      removed: [recipe.id],
-                                    ),
-                              icon: const GlassSurface(
-                                radius: 16,
-                                blurSigma: 24,
-                                color: Color(0x18ffffff),
-                                borderColor: Color(0x48ffffff),
-                                child: SizedBox.square(
-                                  dimension: 32,
-                                  child: Center(
-                                    child: MenuIcon(
-                                      Icons.close,
-                                      size: 18,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     );
                   },
                 ),
         ),
+        if (!isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Divider(height: 1),
+          ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
           child: Row(
             spacing: 10,
             children: [
-              SizedBox.square(
-                dimension: 44,
-                child: IconButton(
-                  tooltip: '清空菜单',
-                  onPressed: _busy || menu.isEmpty
-                      ? null
-                      : () async {
-                          if (!await confirmAction(
-                            context,
-                            title: '清空菜单？',
-                            message: '菜单中的菜品将全部移出，菜谱和收藏会保留。',
-                            confirmLabel: '确认清空',
-                          )) {
-                            return;
-                          }
-                          if (!mounted) return;
-                          await _change(
-                            (d) => d.selectedMenu.clear(),
-                            removed: menu.map((r) => r.id).toList(),
-                          );
-                        },
-                  icon: MenuIcon(
-                    Icons.restart_alt,
-                    size: 22,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  style: menuSheetButtonStyle(context, secondary: true),
+                  onPressed: addDish,
+                  icon: const MenuIcon(Icons.add, size: 18),
+                  label: const Text('添加菜品', textAlign: TextAlign.center),
                 ),
               ),
               Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: _busy
+                child: FilledButton.icon(
+                  style: menuSheetButtonStyle(context),
+                  onPressed: _busy || recipes.isEmpty
                       ? null
-                      : () => showHomeSheet<void>(
-                          context,
-                          child: const RandomPickerSheet(),
-                        ),
-                  child: const Text('添加菜品'),
+                      : widget.onStartMeal,
+                  icon: const MenuIcon(Icons.restaurant_menu, size: 18),
+                  label: Text(
+                    isEmpty ? '开始配餐' : '继续配餐',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             ],
@@ -293,144 +325,43 @@ class _RandomMenuSheetState extends State<RandomMenuSheet> {
   }
 }
 
-class RandomPickerSheet extends StatefulWidget {
-  const RandomPickerSheet({super.key});
-  @override
-  State<RandomPickerSheet> createState() => _RandomPickerSheetState();
-}
+class _MenuDishAction extends StatelessWidget {
+  const _MenuDishAction({
+    required this.icon,
+    required this.tooltip,
+    required this.hasPhoto,
+    required this.onPressed,
+    this.leading = false,
+  });
 
-class _RandomPickerSheetState extends State<RandomPickerSheet> {
-  final _search = TextEditingController();
-  bool _busy = false;
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
+  final IconData icon;
+  final String tooltip;
+  final bool hasPhoto, leading;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final store = MenuScope.of(context);
-    final query = _search.text.trim().toLowerCase();
-    final results = store.data.recipes
-        .where(
-          (r) => [
-            r.name,
-            ...r.tags,
-          ].any((value) => value.toLowerCase().contains(query)),
-        )
-        .toList();
-    return Column(
-      children: [
-        const HomeSheetHeader('添加菜品'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: TextField(
-            controller: _search,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: '搜索菜名、标签',
-              prefixIcon: Padding(
-                padding: EdgeInsets.all(14),
-                child: MenuIcon(Icons.search),
-              ),
-            ),
-          ),
+    final colors = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      alignment: leading
+          ? AlignmentDirectional.topStart
+          : AlignmentDirectional.topEnd,
+      padding: leading
+          ? const EdgeInsetsDirectional.only(top: 4, start: 4)
+          : const EdgeInsetsDirectional.only(top: 4, end: 4),
+      color: hasPhoto ? Colors.white : colors.onSurfaceVariant,
+      onPressed: onPressed,
+      icon: GlassSurface(
+        radius: 16,
+        blurSigma: 24,
+        color: hasPhoto ? const Color(0x18ffffff) : colors.surface,
+        borderColor: hasPhoto ? const Color(0x48ffffff) : colors.outlineVariant,
+        child: SizedBox.square(
+          dimension: 32,
+          child: Center(child: MenuIcon(icon, size: 18)),
         ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            children: [
-              if (results.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Column(
-                    children: [
-                      Text(query.isEmpty ? '先记下一道喜欢的菜' : '没有找到相关菜谱'),
-                      if (query.isNotEmpty)
-                        TextButton(
-                          onPressed: () => setState(() => _search.clear()),
-                          child: const Text('清除搜索'),
-                        ),
-                    ],
-                  ),
-                ),
-              for (final recipe in results)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: SizedBox(
-                    width: 60,
-                    height: 60,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: RecipeCover(recipe: recipe),
-                    ),
-                  ),
-                  title: Text(recipe.name),
-                  subtitle: recipe.tags.isEmpty
-                      ? null
-                      : Text(recipe.tags.join(' · ')),
-                  onTap: _busy
-                      ? null
-                      : () => showRecipeDetail(context, recipe.id),
-                  trailing: IconButton(
-                    tooltip: store.data.selectedMenu.contains(recipe.id)
-                        ? '已在菜单'
-                        : '添加${recipe.name}',
-                    icon: MenuIcon(
-                      store.data.selectedMenu.contains(recipe.id)
-                          ? Icons.check
-                          : Icons.add,
-                    ),
-                    onPressed:
-                        _busy || store.data.selectedMenu.contains(recipe.id)
-                        ? null
-                        : () async {
-                            setState(() => _busy = true);
-                            await performAction(
-                              context,
-                              () => store.update(
-                                MenuWriteScope.settings,
-                                (d) => d.selectedMenu.add(recipe.id),
-                              ),
-                            );
-                            if (mounted) setState(() => _busy = false);
-                          },
-                  ),
-                ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const MenuIcon(Icons.add),
-                title: const Text('新建菜谱'),
-                trailing: const MenuIcon(Icons.chevron_right),
-                onTap: _busy
-                    ? null
-                    : () async {
-                        await editRecipe(context);
-                        if (mounted) setState(() => _search.clear());
-                      },
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(24),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _busy ? null : () => Navigator.pop(context),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('选好了 · '),
-                  RollingCount(value: store.data.selectedMenu.length),
-                  const Text(' 道菜'),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

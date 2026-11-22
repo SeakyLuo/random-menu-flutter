@@ -19,22 +19,38 @@ DB = 'files/random_menu/menu.db'
 MIB = 1024 * 1024
 
 
-def copy_archive(command, path):
+def duration(seconds):
+    minutes, seconds = divmod(round(seconds), 60)
+    return f'{minutes} 分 {seconds:02d} 秒' if minutes else f'{seconds} 秒'
+
+
+def estimate_archive_bytes(file_sizes):
+    # Each regular tar member has a 512-byte header and 512-byte data blocks.
+    return 1024 + sum(512 + (int(size) + 511) // 512 * 512
+                      for size in file_sizes.splitlines())
+
+
+def copy_archive(command, path, estimated_bytes):
     started = last_report = time.monotonic()
     transferred = 0
     terminal = sys.stderr.isatty()
 
     def report(now, *, done=False):
         elapsed = now - started
-        message = f'{path.name}：已传输 {transferred / MIB:.1f} MiB'
         if done:
-            message += f'，用时 {elapsed:.1f} 秒'
+            message = f'{path.stem}  100%  用时 {duration(elapsed)}'
         else:
-            message += f'，平均 {transferred / MIB / elapsed:.1f} MiB/s'
+            speed = transferred / elapsed
+            percent = min(99, 100 * transferred // estimated_bytes)
+            remaining = estimated_bytes - transferred
+            estimate = f'剩约 {duration(remaining / speed)}' if remaining > 0 else '收尾中'
+            message = f'{path.stem}  {percent}%  {estimate}'
         print(('\r\x1b[2K' if terminal else '') + message,
               file=sys.stderr, end='\n' if done or not terminal else '', flush=True)
 
-    with path.open('wb') as stream, subprocess.Popen(command, stdout=subprocess.PIPE) as process:
+    with path.open('wb') as stream, subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    ) as process:
         while chunk := process.stdout.read1(MIB):
             stream.write(chunk)
             transferred += len(chunk)
@@ -63,6 +79,7 @@ def main():
     parser.add_argument('--serial', help='adb 设备序列号；仅连接一台时无需填写')
     parser.add_argument('--output', type=Path, default=Path.home() / 'Desktop', help='备份目录的父目录')
     args = parser.parse_args()
+    started = time.monotonic()
     sdk = Path(os.environ.get('ANDROID_SDK_ROOT', str(Path.home() / 'Library/Android/sdk')))
     adb = shutil.which('adb') or str(sdk / 'platform-tools/adb')
 
@@ -98,28 +115,37 @@ def main():
     external_root = '/sdcard/Android/data/' + PACKAGE
     external_exists = device('shell', 'sh', '-c',
                              "'[ -d " + external_root + " ] && echo present || echo absent'") == 'present'
+    external_files = external_root + '/files'
+    external_files_exist = external_exists and device(
+        'shell', 'sh', '-c',
+        "'[ -d " + external_files + " ] && echo present || echo absent'") == 'present'
+    private = ['run-as', PACKAGE]
+    private_directories = set(device('shell', *private, 'ls', '-a').splitlines())
+    private_paths = ['files'] + [name for name in ['shared_prefs', 'app_flutter']
+                                 if name in private_directories]
     archives = [
-        ('应用数据.tar', ['exec-out', 'run-as', PACKAGE, 'tar', '-cf', '-',
-                        'files', 'shared_prefs', 'app_flutter']),
+        ('应用数据.tar', ['shell', '-T', *private, 'tar', '-cf', '-', *private_paths],
+         ['shell', *private, 'find', *private_paths]),
     ]
-    if external_exists:
-        archives.append(('外部照片.tar', ['exec-out', 'tar', '-C', external_root,
-                                         '-cf', '-', 'files']))
+    if external_files_exist:
+        archives.append(('外部照片.tar', ['shell', '-T', 'tar', '-C', external_root,
+                                         '-cf', '-', 'files'],
+                         ['shell', 'find', external_files]))
     else:
         # Android does not create external app storage until the app uses it.
         with tarfile.open(output / '外部照片.tar', 'w'):
             pass
     members = {'外部照片.tar': set()}
-    for name, parts in archives:
-        print('正在备份：' + name, flush=True)
-        copy_archive([*command, *parts], output / name)
-        print('正在检查归档：' + name, flush=True)
+    for name, parts, find in archives:
+        sizes = device(*find, '-type', 'f', '-exec', 'stat', '-c', '%s', '{}', '+')
+        estimated_bytes = estimate_archive_bytes(sizes)
+        copy_archive([*command, *parts], output / name, estimated_bytes)
         with tarfile.open(output / name) as archive:
             members[name] = set(archive.getnames())
     if before != database_state():
         raise RuntimeError('备份期间数据库发生变化，本次未通过校验。请停止编辑后重新运行。')
 
-    print('正在校验数据库和照片引用…', flush=True)
+    print('正在校验备份…', flush=True)
     # Read the copied WAL with its database, then produce a standalone SQLite file.
     with tempfile.TemporaryDirectory(prefix='random-menu-backup-') as temporary:
         snapshot = Path(temporary)
@@ -153,7 +179,6 @@ def main():
             missing.append(path)
     files = {}
     for name in ['应用数据.tar', '外部照片.tar', 'menu.db']:
-        print('正在计算 SHA-256：' + name, flush=True)
         path = output / name
         files[name] = dict(bytes=path.stat().st_size, sha256=sha256(path))
     manifest = dict(createdAt=stamp, device=serial, package=PACKAGE,
@@ -174,8 +199,7 @@ def main():
         '只有命令输出“备份完成”才代表本次校验通过。\n')
     if missing:
         raise RuntimeError('备份缺少应用照片，详见校验信息.json；本次未通过校验。')
-    print('备份完成：' + str(output), flush=True)
-    print(json.dumps(counts, ensure_ascii=False), flush=True)
+    print(f'备份完成 · 总用时 {duration(time.monotonic() - started)}', flush=True)
     if outside:
         print(f'另有 {len(outside)} 个应用目录外的照片引用，详见校验信息.json。', flush=True)
 

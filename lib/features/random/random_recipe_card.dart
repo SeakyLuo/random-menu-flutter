@@ -16,6 +16,10 @@ class RandomRecipeCard extends StatelessWidget {
     this.compact = false,
     this.coverPath,
     this.showFavorite = true,
+    this.showAvailability = true,
+    this.leading,
+    this.trailing,
+    this.actionInset = 8,
     this.titleSpan,
     this.fullResolutionPhoto = false,
   });
@@ -27,6 +31,10 @@ class RandomRecipeCard extends StatelessWidget {
   final bool compact;
   final String? coverPath;
   final bool showFavorite;
+  final bool showAvailability;
+  final Widget? leading;
+  final Widget? trailing;
+  final double actionInset;
   final InlineSpan? titleSpan;
   final bool fullResolutionPhoto;
 
@@ -52,7 +60,7 @@ class RandomRecipeCard extends StatelessWidget {
               color: hasPhoto ? Colors.white : scheme.onSurface,
             ),
           ),
-          if (compact && recipe.hiddenRounds > 0)
+          if (compact && showAvailability && recipe.hiddenRounds > 0)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
@@ -80,14 +88,18 @@ class RandomRecipeCard extends StatelessWidget {
         label: '查看${recipe.name}详情',
         onTap: onOpen,
         onLongPress: onLongPress,
-        trailing: showFavorite && recipe.favorite
-            ? FavoriteGlassButton(
-                size: 34,
-                iconSize: 21,
-                tooltip: '取消收藏${recipe.name}',
-                onPressed: onFavorite,
-              )
-            : null,
+        actionInset: actionInset,
+        leading: leading,
+        trailing:
+            trailing ??
+            (showFavorite && recipe.favorite
+                ? FavoriteGlassButton(
+                    size: 34,
+                    iconSize: 21,
+                    tooltip: '取消收藏${recipe.name}',
+                    onPressed: onFavorite,
+                  )
+                : null),
       );
     }
     return DecoratedBox(

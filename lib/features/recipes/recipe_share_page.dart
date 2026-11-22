@@ -127,18 +127,18 @@ class _RecipeSharePageState extends State<RecipeSharePage> {
           child: _original
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                  child: Center(
-                    child: _coverPath == null
-                        ? Text(
-                            '暂无照片，可切换为卡片分享',
-                            style: TextStyle(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                          )
-                        : LocalPhoto(path: _coverPath, fit: BoxFit.contain),
-                  ),
+                  child: _coverPath == null
+                      ? const EmptyState(
+                          icon: Icons.photo_library_outlined,
+                          title: '暂无照片',
+                          message: '可切换为卡片分享。',
+                        )
+                      : Center(
+                          child: LocalPhoto(
+                            path: _coverPath,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
                 )
               : LayoutBuilder(
                   builder: (context, constraints) => SingleChildScrollView(

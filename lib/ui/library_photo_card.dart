@@ -10,7 +10,9 @@ class LibraryPhotoCard extends StatelessWidget {
     required this.label,
     this.onTap,
     this.onLongPress,
+    this.leading,
     this.trailing,
+    this.actionInset = 8,
   });
 
   final Widget cover;
@@ -19,7 +21,9 @@ class LibraryPhotoCard extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final Widget? leading;
   final Widget? trailing;
+  final double actionInset;
 
   @override
   Widget build(BuildContext context) {
@@ -89,8 +93,18 @@ class LibraryPhotoCard extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (leading != null)
+                PositionedDirectional(
+                  top: actionInset,
+                  start: actionInset,
+                  child: leading!,
+                ),
               if (trailing != null)
-                Positioned(top: 8, right: 8, child: trailing!),
+                PositionedDirectional(
+                  top: actionInset,
+                  end: actionInset,
+                  child: trailing!,
+                ),
             ],
           ),
         ),

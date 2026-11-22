@@ -2,7 +2,6 @@ import '../../ui/library_layout.dart';
 import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
 import '../../core/models.dart';
-import '../../ui/menu_icon.dart';
 import '../../ui/retained_tab_view.dart';
 import '../../ui/widgets.dart';
 import 'restaurant_detail_page.dart';
@@ -245,6 +244,7 @@ class _RestaurantSearchPageState extends State<RestaurantSearchPage> {
                       Positioned.fill(
                         child: term.isEmpty
                             ? SearchDiscovery(
+                                emptyIcon: Icons.storefront,
                                 emptyTitle: '先收藏一家喜欢的餐厅',
                                 emptyMessage: '添加餐厅后，就能查找餐厅、菜品和用餐评价。',
                                 createLabel: '添加餐厅',
@@ -345,66 +345,37 @@ class _RestaurantSearchPageState extends State<RestaurantSearchPage> {
     bool libraryEmpty = false,
     required RestaurantSearchField scope,
   }) {
-    final scheme = Theme.of(context).colorScheme;
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    return EmptyState(
+      icon: libraryEmpty ? Icons.storefront : Icons.search_off,
+      title: libraryEmpty
+          ? '先收藏一家喜欢的餐厅'
+          : '没有找到相关${scope == RestaurantSearchField.all ? '内容' : _labels[scope]}',
+      message: libraryEmpty
+          ? '添加餐厅后，就能查找餐厅、菜品和用餐评价。'
+          : scope == RestaurantSearchField.all
+          ? '试试店名、菜品，或换个关键词。'
+          : '没有包含“$_query”的${_labels[scope]}。',
       padding: EdgeInsets.fromLTRB(
-        28,
-        40,
-        28,
+        16,
+        24,
+        16,
         SearchFieldBar.clearance(context),
       ),
-      children: [
-        Center(
-          child: MenuIcon(
-            libraryEmpty ? Icons.storefront : Icons.search_off,
-            size: 40,
-            color: scheme.onSurfaceVariant.withValues(alpha: .65),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          libraryEmpty
-              ? '先收藏一家喜欢的餐厅'
-              : '没有找到相关${scope == RestaurantSearchField.all ? '内容' : _labels[scope]}',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          libraryEmpty
-              ? '添加餐厅后，就能查找餐厅、菜品和用餐评价。'
-              : scope == RestaurantSearchField.all
-              ? '试试店名、菜品，或换个关键词。'
-              : '没有包含“$_query”的${_labels[scope]}。',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 14,
-            height: 1.5,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 20),
-        if (libraryEmpty)
-          Center(
-            child: FilledButton(
-              onPressed: () {
-                _focus.unfocus();
-                editRestaurant(context);
-              },
-              child: const Text('添加餐厅'),
-            ),
-          )
-        else if (scope != RestaurantSearchField.all)
-          Center(
-            child: TextButton(
-              onPressed: () => _changeScope(RestaurantSearchField.all),
-              child: const Text('搜索全部'),
-            ),
-          ),
-        if (!libraryEmpty && scope == RestaurantSearchField.all)
-          Center(
-            child: TextButton(onPressed: _rewrite, child: const Text('换个关键词')),
+      actionLabel: libraryEmpty ? '添加餐厅' : null,
+      actionIcon: libraryEmpty ? Icons.add : null,
+      onAction: libraryEmpty
+          ? () {
+              _focus.unfocus();
+              editRestaurant(context);
+            }
+          : null,
+      actions: [
+        if (!libraryEmpty)
+          TextButton(
+            onPressed: scope == RestaurantSearchField.all
+                ? _rewrite
+                : () => _changeScope(RestaurantSearchField.all),
+            child: Text(scope == RestaurantSearchField.all ? '换个关键词' : '搜索全部'),
           ),
       ],
     );

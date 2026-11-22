@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'core/android_live_restore.dart';
 import 'core/menu_store.dart';
 import 'features/mcp/menu_mcp_server.dart';
 import 'features/personal/personal_page.dart';
@@ -15,7 +16,11 @@ import 'ui/widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final systemUi = SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  final store = await MenuStore.open();
+  final liveRestore = await AndroidLiveRestore.prepare();
+  final store = await MenuStore.open(
+    supportDirectory: liveRestore?.supportDirectory,
+  );
+  await liveRestore?.listen(store);
   await systemUi;
   await MenuMcpServer.open(store);
   runApp(RandomMenuApp(store: store));
@@ -30,13 +35,11 @@ class RandomMenuApp extends StatefulWidget {
 
 class _RandomMenuAppState extends State<RandomMenuApp> {
   late String _appearance = widget.store.data.themeMode;
-  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     widget.store.addListener(_appearanceChanged);
-    _lifecycle = AppLifecycleListener(onResume: widget.store.reload);
   }
 
   void _appearanceChanged() {
@@ -47,7 +50,6 @@ class _RandomMenuAppState extends State<RandomMenuApp> {
 
   @override
   void dispose() {
-    _lifecycle.dispose();
     widget.store.removeListener(_appearanceChanged);
     super.dispose();
   }

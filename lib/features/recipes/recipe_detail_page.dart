@@ -276,11 +276,9 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                                             _photos.jumpToPage(next);
                                           },
                                         ),
-                                        child: Hero(
-                                          tag: (this, recipe.id, index),
-                                          child: RecipePhoto(
-                                            path: recipe.imagePaths[index],
-                                          ),
+                                        child: RecipePhoto(
+                                          heroTag: (this, recipe.id, index),
+                                          path: recipe.imagePaths[index],
                                         ),
                                       ),
                                     ),

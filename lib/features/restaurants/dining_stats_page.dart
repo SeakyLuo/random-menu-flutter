@@ -50,7 +50,6 @@ class _DiningStatsPageState extends State<DiningStatsPage> {
       _currency,
       recentPeriods: 6,
     );
-    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: MenuScrollTitle(child: const Text('用餐统计'))),
       body: stats.entries.isEmpty
@@ -96,9 +95,8 @@ class _DiningStatsPageState extends State<DiningStatsPage> {
                               horizontal: 8,
                               vertical: 16,
                             ),
-                            child: Text(
+                            child: EmptyStateHint(
                               '暂无${_currency.label}消费记录，可切换币种查看。',
-                              style: TextStyle(color: colors.onSurfaceVariant),
                             ),
                           )
                         else
@@ -152,10 +150,7 @@ class _DiningStatsPageState extends State<DiningStatsPage> {
                               horizontal: 8,
                               vertical: 12,
                             ),
-                            child: Text(
-                              '还没有填写饭搭子',
-                              style: TextStyle(color: colors.onSurfaceVariant),
-                            ),
+                            child: EmptyStateHint('还没有填写饭搭子'),
                           )
                         else
                           DiningBarChart(

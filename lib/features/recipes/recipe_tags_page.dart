@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import '../../ui/library_widgets.dart';
 import '../../core/menu_store.dart';
+import '../../core/models.dart';
 import '../../ui/widgets.dart';
 import 'recipe_search.dart';
 
@@ -83,6 +84,7 @@ class _RecipeTagsPageState extends State<RecipeTagsPage> {
         }
         data.recipeTagIds[result] = data.recipeTagIds.remove(oldName)!;
         data.recipeTags[data.recipeTags.indexOf(oldName)] = result;
+        data.updateMealTag(oldName, replacement: result);
         for (final recipe in data.recipes) {
           recipe.tags = recipe.tags
               .map((tag) => tag == oldName ? result : tag)
@@ -101,6 +103,23 @@ class _RecipeTagsPageState extends State<RecipeTagsPage> {
             ...?data.tagRules[result],
             ...data.tagRules.remove(oldName)!,
           }.toList();
+          if (data.tagRuleExclusions.remove(oldName) case final exclusions?) {
+            data.tagRuleExclusions[result] = exclusions;
+          }
+          if (data.tagRuleCreatedAt.remove(oldName) case final createdAt?) {
+            data.tagRuleCreatedAt[result] = createdAt;
+          }
+          final previousIdentity = MenuData.tagRuleIdentity(
+            oldName,
+            pattern: false,
+          );
+          if (data.legacyTagRuleIds.remove(previousIdentity) case final id?) {
+            data.legacyTagRuleIds[MenuData.tagRuleIdentity(
+                  result,
+                  pattern: false,
+                )] =
+                id;
+          }
         }
         data.patternTagRules = data.patternTagRules.map(
           (pattern, tags) => MapEntry(
@@ -131,15 +150,34 @@ class _RecipeTagsPageState extends State<RecipeTagsPage> {
       context,
       () => store.update(MenuWriteScope.recipesAll, (data) {
         data.recipeTags.remove(tag);
+        data.updateMealTag(tag);
         for (final recipe in data.recipes) {
           recipe.tags.remove(tag);
         }
         data.recipeDraft?.tags.remove(tag);
         data.tagRules.remove(tag);
-        data.patternTagRules = data.patternTagRules.map(
-          (pattern, tags) =>
-              MapEntry(pattern, tags.where((value) => value != tag).toList()),
-        )..removeWhere((_, tags) => tags.isEmpty);
+        data.tagRuleExclusions.remove(tag);
+        data.tagRuleCreatedAt.remove(tag);
+        data.legacyTagRuleIds.remove(
+          MenuData.tagRuleIdentity(tag, pattern: false),
+        );
+        data.patternTagRules =
+            data.patternTagRules.map(
+              (pattern, tags) => MapEntry(
+                pattern,
+                tags.where((value) => value != tag).toList(),
+              ),
+            )..removeWhere((pattern, tags) {
+              if (tags.isNotEmpty) return false;
+              data.legacyTagRuleIds.remove(
+                MenuData.tagRuleIdentity(pattern, pattern: true),
+              );
+              return true;
+            });
+        data.patternTagRuleCreatedAt = {...data.patternTagRuleCreatedAt}
+          ..removeWhere(
+            (pattern, _) => !data.patternTagRules.containsKey(pattern),
+          );
       }),
       success: '标签已删除',
     );
@@ -208,7 +246,14 @@ class _RecipeTagsPageState extends State<RecipeTagsPage> {
             fit: StackFit.expand,
             children: [
               tags.isEmpty
-                  ? const Center(child: Text('还没有标签，点击右下角 ＋ 添加'))
+                  ? EmptyState(
+                      icon: Icons.label_outline,
+                      title: '还没有标签',
+                      message: '用标签把相似的菜谱放在一起。',
+                      actionIcon: Icons.add,
+                      actionLabel: '添加标签',
+                      onAction: _saving ? null : () => _rename(context),
+                    )
                   : ScrollablePositionedList.separated(
                       itemScrollController: _scroll,
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 100),
@@ -319,11 +364,12 @@ class _RecipeTagsPageState extends State<RecipeTagsPage> {
                         );
                       },
                     ),
-              LibraryFab(
-                label: '新增标签',
-                bottom: 20,
-                onPressed: _saving ? null : () => _rename(context),
-              ),
+              if (tags.isNotEmpty)
+                LibraryFab(
+                  label: '新增标签',
+                  bottom: 20,
+                  onPressed: _saving ? null : () => _rename(context),
+                ),
             ],
           ),
         ),

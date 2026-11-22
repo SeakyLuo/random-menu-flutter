@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
 import '../../ui/menu_bottom_sheet.dart';
 import '../../ui/menu_icon.dart';
+import '../../ui/widgets.dart';
 import 'recipe_grid.dart';
 
 Future<String?> showRecipeTagSheet(BuildContext context, String tag) =>
@@ -44,7 +45,11 @@ Future<String?> showRecipeTagSheet(BuildContext context, String tag) =>
               ),
               Expanded(
                 child: recipes.isEmpty
-                    ? const Center(child: Text('这个标签下还没有菜谱'))
+                    ? const EmptyState(
+                        icon: Icons.edit_note,
+                        title: '这个标签下还没有菜谱',
+                        message: '给菜谱添加这个标签后，就会显示在这里。',
+                      )
                     : RecipeGrid(
                         recipes: recipes,
                         bottom: 16,

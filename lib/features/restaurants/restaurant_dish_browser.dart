@@ -23,6 +23,7 @@ class RestaurantDishSliver extends StatelessWidget {
           icon: Icons.ramen_dining_outlined,
           title: '还没有记录菜品',
           message: '记录消费后，这里会自动汇总吃过的菜。',
+          actionIcon: Icons.add,
           actionLabel: '添加消费记录',
           onAction: () => editRestaurantVisit(context, restaurant),
         ),

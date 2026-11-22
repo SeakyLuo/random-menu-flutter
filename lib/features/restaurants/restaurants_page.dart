@@ -153,7 +153,11 @@ class RestaurantsPageState extends State<RestaurantsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final restaurants = MenuScope.of(context).data.restaurants;
+    final store = MenuScope.of(context);
+    final restaurants = store.data.restaurants;
+    Future<void> refresh() =>
+        store.reload(scope: MenuWriteScope.restaurantsAll);
+    const physics = AlwaysScrollableScrollPhysics();
     final matching = restaurants.where(_query.matches).toList();
     final distances = <String, RestaurantDistance>{};
     if (_query.sort == RestaurantSort.nearest && _origin != null) {
@@ -180,6 +184,7 @@ class RestaurantsPageState extends State<RestaurantsPage> {
     ].where((active) => active).length;
     final content = CustomScrollView(
       controller: _scroll,
+      physics: physics,
       key: PageStorageKey(_standalone ? 'filtered-restaurants' : 'restaurants'),
       slivers: [
         if (!_standalone)
@@ -243,27 +248,16 @@ class RestaurantsPageState extends State<RestaurantsPage> {
           SliverFillRemaining(
             hasScrollBody: false,
             child: EmptyState(
-              icon: _query.active
-                  ? Icons.search_off
-                  : Icons.restaurant,
-              title: _standalone || _query.active ? '没有符合条件的餐厅' : '收好值得再去的地方',
-              message: _standalone || _query.active
-                  ? '换个筛选条件，继续找找。'
-                  : '点击右上角的＋添加餐厅，再记下吃过的菜和用餐感受。',
-              actionLabel: _standalone
-                  ? '调整筛选'
-                  : _query.active
-                  ? '查看全部餐厅'
-                  : '添加餐厅',
-              onAction: () {
-                if (_standalone) {
-                  _filter();
-                } else if (_query.active) {
-                  _update(() => _query = RestaurantQuery(sort: _query.sort));
-                } else {
-                  editRestaurant(context);
-                }
-              },
+              icon: _query.active ? Icons.search_off : Icons.restaurant,
+              padding: EdgeInsets.fromLTRB(16, 24, 16, _standalone ? 24 : 114),
+              title: '没有符合条件的餐厅',
+              message: '换个筛选条件，继续找找。',
+              actionLabel: _standalone ? '调整筛选' : '查看全部餐厅',
+              onAction: _standalone
+                  ? _filter
+                  : () => _update(
+                      () => _query = RestaurantQuery(sort: _query.sort),
+                    ),
             ),
           )
         else
@@ -377,7 +371,7 @@ class RestaurantsPageState extends State<RestaurantsPage> {
               constraints: const BoxConstraints(
                 maxWidth: LibraryLayout.maxWidth,
               ),
-              child: content,
+              child: MenuPullToRefresh(onRefresh: refresh, child: content),
             ),
           ),
         ),
@@ -438,7 +432,23 @@ class RestaurantsPageState extends State<RestaurantsPage> {
           ),
         ),
       ],
-      child: content,
+      child: MenuPullToRefresh(
+        onRefresh: refresh,
+        child: restaurants.isEmpty && !_query.active
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 90),
+                child: EmptyState(
+                  physics: physics,
+                  icon: Icons.restaurant,
+                  title: '收好值得再去的地方',
+                  message: '记下吃过的菜和用餐感受。',
+                  actionIcon: Icons.add,
+                  actionLabel: '添加餐厅',
+                  onAction: () => editRestaurant(context),
+                ),
+              )
+            : content,
+      ),
     );
   }
 }

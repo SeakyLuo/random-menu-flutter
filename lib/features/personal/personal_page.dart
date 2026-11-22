@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
+import '../../core/models.dart' show homeMealTemplateName;
 import '../../ui/menu_icon.dart';
 import '../../ui/menu_settings_section.dart';
 import '../../ui/widgets.dart';
 import '../../ui/library_widgets.dart';
 import '../backup/backup_page.dart';
 import '../mcp/menu_mcp_page.dart';
+import '../random/random_meal_template_management.dart';
 import '../recipes/recipe_tags_page.dart';
 import '../restaurants/restaurant_categories_page.dart';
 import 'appearance_page.dart';
@@ -118,6 +120,14 @@ class _PersonalPageState extends State<PersonalPage> {
                   ? '${data.tagRules.length + data.patternTagRules.length}'
                   : '已关闭',
               onTap: () => _open(context, const TagRulesPage()),
+            ),
+            _entry(
+              context,
+              Icons.restaurant,
+              '配餐模板',
+              value:
+                  '${{homeMealTemplateName, ...data.mealTemplates.keys}.length}',
+              onTap: () => _open(context, const MealTemplateManagementPage()),
             ),
           ]),
           _group(context, '偏好设置', [

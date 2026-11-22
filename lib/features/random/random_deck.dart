@@ -5,7 +5,7 @@ import '../../core/models.dart';
 import '../../ui/menu_icon.dart';
 import 'random_recipe_card.dart';
 
-enum PickAction { add, skip, reset }
+enum PickAction { add, skip }
 
 class RandomDeck extends StatefulWidget {
   const RandomDeck({
@@ -48,7 +48,6 @@ class RandomDeckState extends State<RandomDeck>
   bool _busy = false;
   bool get _locked => _busy || !widget.enabled;
   bool _settling = false;
-  bool _entering = false;
   bool _recoveringAdd = false;
   double _returnProgress = 0;
   PickAction? _action;
@@ -85,9 +84,10 @@ class RandomDeckState extends State<RandomDeck>
       _destination =
           target.localToGlobal(target.size.center(Offset.zero)) -
           box.localToGlobal(box.size.center(Offset.zero));
-      _targetScale = target.size.width / box.size.width;
-    } else if (action == PickAction.reset) {
-      _destination = Offset(distance, 0);
+      _targetScale = math.min(
+        target.size.width / box.size.width,
+        target.size.height / box.size.height,
+      );
     }
     _motion.duration = Duration(
       milliseconds: MediaQuery.disableAnimationsOf(context)
@@ -99,16 +99,13 @@ class RandomDeckState extends State<RandomDeck>
     final animated = _motion.forward(from: 0).orCancel;
     final saved = await widget.onAction(action, animated);
     if (!mounted) return;
-    if (!saved || action == PickAction.reset) {
+    if (!saved) {
       setState(() {
-        _recoveringAdd = !saved && action == PickAction.add;
-        _returnProgress = saved ? 0 : 1;
+        _recoveringAdd = action == PickAction.add;
+        _returnProgress = 1;
         _action = null;
         _settling = true;
-        _entering = saved;
-        _from = saved
-            ? const Offset(0, 18)
-            : Offset.lerp(_from, _destination, _curve)!;
+        _from = Offset.lerp(_from, _destination, _curve)!;
       });
       _motion.duration = Duration(
         milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 300,
@@ -119,7 +116,6 @@ class RandomDeckState extends State<RandomDeck>
     setState(() {
       _action = null;
       _settling = false;
-      _entering = false;
       _recoveringAdd = false;
       _drag = Offset.zero;
       _busy = false;
@@ -191,8 +187,6 @@ class RandomDeckState extends State<RandomDeck>
               builder: (context, _) {
                 final progress = _settling
                     ? _returnProgress * (1 - _curve)
-                    : _action == PickAction.reset
-                    ? 0.0
                     : _action == null
                     ? _dragProgress
                     : _curve;
@@ -248,8 +242,6 @@ class RandomDeckState extends State<RandomDeck>
                                           ? lerpDouble(1, _targetScale, _curve)!
                                           : _recoveringAdd
                                           ? lerpDouble(_targetScale, 1, _curve)!
-                                          : _settling && _entering
-                                          ? lerpDouble(.97, 1, _curve)!
                                           : 1
                                     : lerpDouble(
                                         depth == 1 ? .97 : .96,
@@ -257,15 +249,9 @@ class RandomDeckState extends State<RandomDeck>
                                         progress,
                                       )!,
                                 child: Opacity(
-                                  opacity: depth == 0
-                                      ? _settling
-                                            ? _entering
-                                                  ? _curve
-                                                  : 1
-                                            : _action == PickAction.skip ||
-                                                  _action == PickAction.reset
-                                            ? 1 - _curve
-                                            : 1
+                                  opacity:
+                                      depth == 0 && _action == PickAction.skip
+                                      ? 1 - _curve
                                       : 1,
                                   child: GestureDetector(
                                     onPanStart: _locked

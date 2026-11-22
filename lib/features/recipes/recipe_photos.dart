@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../media/media_actions.dart';
 import '../media/photo_edit_actions.dart';
+import '../media/photo_widget.dart' show RetainedLocalPhoto;
 
-class RecipePhoto extends LocalPhoto {
-  const RecipePhoto({super.key, required super.path, super.fit});
+class RecipePhoto extends RetainedLocalPhoto {
+  const RecipePhoto({super.key, required super.path, required Object heroTag})
+    : super(heroTag: heroTag);
 }
 
 Future<void> showRecipePhotos(

@@ -85,16 +85,19 @@ class RetainedLocalPhoto extends StatelessWidget {
     required this.path,
     this.fullResolution = false,
     this.onReady,
+    this.heroTag,
   });
 
   final String path;
   final VoidCallback? onReady;
   final bool fullResolution;
+  final Object? heroTag;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => _RetainedPhoto(
       onReady: onReady,
+      heroTag: heroTag,
       provider: _provider(
         context,
         path,
@@ -107,9 +110,10 @@ class RetainedLocalPhoto extends StatelessWidget {
 }
 
 class _RetainedPhoto extends StatefulWidget {
-  const _RetainedPhoto({required this.provider, this.onReady});
+  const _RetainedPhoto({required this.provider, this.onReady, this.heroTag});
   final VoidCallback? onReady;
   final ImageProvider<Object> provider;
+  final Object? heroTag;
   @override
   State<_RetainedPhoto> createState() => _RetainedLocalPhotoState();
 }
@@ -145,6 +149,15 @@ class _RetainedLocalPhotoState extends State<_RetainedPhoto> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _photo(context, widget.provider, BoxFit.cover, onReady: widget.onReady);
+  Widget build(BuildContext context) {
+    final photo = _photo(
+      context,
+      widget.provider,
+      BoxFit.cover,
+      onReady: widget.onReady,
+    );
+    final tag = widget.heroTag;
+    // Keep the decoded image alive while Hero temporarily replaces its child.
+    return tag == null ? photo : Hero(tag: tag, child: photo);
+  }
 }

@@ -251,7 +251,14 @@ class _RestaurantCategoriesPageState extends State<RestaurantCategoriesPage> {
             fit: StackFit.expand,
             children: [
               names.isEmpty
-                  ? const Center(child: Text('还没有菜系，点击右下角 ＋ 添加'))
+                  ? EmptyState(
+                      icon: Icons.restaurant,
+                      title: '还没有菜系',
+                      message: '添加菜系后，就能按菜系整理餐厅。',
+                      actionIcon: Icons.add,
+                      actionLabel: '添加菜系',
+                      onAction: _saving ? null : () => _rename(),
+                    )
                   : ScrollablePositionedList.separated(
                       itemScrollController: _scroll,
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 100),
@@ -300,11 +307,12 @@ class _RestaurantCategoriesPageState extends State<RestaurantCategoriesPage> {
                         );
                       },
                     ),
-              LibraryFab(
-                label: '新增菜系',
-                bottom: 20,
-                onPressed: _saving ? null : () => _rename(),
-              ),
+              if (names.isNotEmpty)
+                LibraryFab(
+                  label: '新增菜系',
+                  bottom: 20,
+                  onPressed: _saving ? null : () => _rename(),
+                ),
             ],
           ),
         ),

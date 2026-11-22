@@ -121,11 +121,7 @@ class _RestaurantRecordSectionState extends State<RestaurantRecordSection> {
             ),
           ),
         ),
-        if (sorted.isEmpty)
-          Text(
-            '暂无消费记录',
-            style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
-          ),
+        if (sorted.isEmpty) const EmptyStateHint('暂无消费记录'),
         for (final visit in sorted)
           Padding(
             key: ValueKey(visit.id),

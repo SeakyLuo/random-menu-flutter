@@ -16,18 +16,26 @@ class RecipeGrid extends StatelessWidget {
     this.scrollKey,
     this.showCount = false,
     this.controller,
+    this.physics,
+    this.shrinkWrap = false,
     this.onOpen,
+    this.cardBuilder,
     this.captionBuilder,
     this.titleBuilder,
+    this.footer,
   });
   final List<Recipe> recipes;
   final double bottom;
   final PageStorageKey<String>? scrollKey;
   final bool showCount;
   final ScrollController? controller;
+  final ScrollPhysics? physics;
+  final bool shrinkWrap;
   final ValueChanged<Recipe>? onOpen;
+  final Widget Function(Recipe)? cardBuilder;
   final Widget? Function(Recipe)? captionBuilder;
   final InlineSpan Function(Recipe)? titleBuilder;
+  final Widget? footer;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -35,9 +43,12 @@ class RecipeGrid extends StatelessWidget {
         context,
         constraints.maxWidth - 32,
       );
+      final bottomPadding = bottom + MediaQuery.viewPaddingOf(context).bottom;
       return CustomScrollView(
         key: scrollKey,
         controller: controller,
+        physics: physics,
+        shrinkWrap: shrinkWrap,
         slivers: [
           if (showCount)
             SliverToBoxAdapter(
@@ -58,7 +69,7 @@ class RecipeGrid extends StatelessWidget {
               16,
               0,
               16,
-              bottom + MediaQuery.viewPaddingOf(context).bottom,
+              footer == null ? bottomPadding : 0,
             ),
             sliver: SliverMasonryGrid.count(
               crossAxisCount: columns,
@@ -67,6 +78,12 @@ class RecipeGrid extends StatelessWidget {
               childCount: recipes.length,
               itemBuilder: (_, index) {
                 final recipe = recipes[index];
+                if (cardBuilder case final buildCard?) {
+                  return KeyedSubtree(
+                    key: ValueKey(recipe.id),
+                    child: buildCard(recipe),
+                  );
+                }
                 final card = RecipeLibraryCard(
                   key: ValueKey(recipe.id),
                   recipe: recipe,
@@ -84,6 +101,11 @@ class RecipeGrid extends StatelessWidget {
               },
             ),
           ),
+          if (footer case final footer?)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPadding),
+              sliver: SliverToBoxAdapter(child: footer),
+            ),
         ],
       );
     },

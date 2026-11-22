@@ -2,9 +2,34 @@ import '../core/tag_path.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'library_widgets.dart';
+import 'menu_bottom_sheet.dart';
 import 'menu_tag.dart';
 import 'tag_name_sheet.dart';
 import 'widgets.dart';
+
+Future<List<String>?> showTagSelectionSheet(
+  BuildContext context, {
+  required List<String> selected,
+  required List<String> choices,
+  required int limit,
+  required String label,
+}) => showMenuBottomSheet<List<String>>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  backgroundColor: Theme.of(context).colorScheme.surface,
+  clipBehavior: Clip.antiAlias,
+  constraints: BoxConstraints(
+    maxWidth: 560,
+    maxHeight: MediaQuery.sizeOf(context).height * .74,
+  ),
+  builder: (_) => TagSelectionPage._sheet(
+    selected: selected,
+    choices: choices,
+    limit: limit,
+    label: label,
+  ),
+);
 
 class TagSelectionPage extends StatefulWidget {
   const TagSelectionPage({
@@ -15,7 +40,16 @@ class TagSelectionPage extends StatefulWidget {
     this.allowCreate = true,
     this.hierarchical = false,
     this.label = '标签',
-  });
+  }) : _inSheet = false;
+
+  const TagSelectionPage._sheet({
+    required this.selected,
+    required this.choices,
+    required this.limit,
+    required this.label,
+  }) : allowCreate = false,
+       hierarchical = false,
+       _inSheet = true;
 
   final List<String> selected;
   final List<String> choices;
@@ -23,6 +57,7 @@ class TagSelectionPage extends StatefulWidget {
   final bool allowCreate;
   final bool hierarchical;
   final String label;
+  final bool _inSheet;
 
   @override
   State<TagSelectionPage> createState() => _TagSelectionPageState();
@@ -130,6 +165,109 @@ class _TagSelectionPageState extends State<TagSelectionPage> {
     final available = _options
         .where((tag) => !_selected.contains(tag))
         .toList();
+    final selectedHeader = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(child: Text('已选', style: sectionStyle)),
+          TextButton(
+            onPressed: () => setState(_selected.clear),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('清空'),
+          ),
+        ],
+      ),
+    );
+    final selectedTags = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [for (final tag in _selected) _tag(tag, selected: true)],
+      ),
+    );
+    final availableHeader = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Text('可选${widget.label}', style: sectionStyle),
+    );
+    final availableTags = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: available.isNotEmpty
+          ? Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final tag in available) _tag(tag, selected: false),
+              ],
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: EmptyStateHint(
+                _options.isEmpty
+                    ? (widget.allowCreate
+                          ? '还没有${widget.label}，点击右上角＋新建'
+                          : '还没有可选${widget.label}')
+                    : '所有${widget.label}都已选中',
+              ),
+            ),
+    );
+    final footer = FixedPageActions(
+      padding: EdgeInsets.fromLTRB(
+        widget._inSheet ? 16 : 24,
+        12,
+        widget._inSheet ? 16 : 24,
+        16,
+      ),
+      children: [
+        Expanded(
+          child: FilledButton(
+            onPressed: () => Navigator.pop(context, _selected),
+            child: Text(
+              widget.limit == 1
+                  ? '完成选择'
+                  : '完成 · 已选 ${_selected.length}/${widget.limit}',
+            ),
+          ),
+        ),
+      ],
+    );
+    if (widget._inSheet) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+            child: MenuAppBar(
+              title: '选择${widget.label}',
+              actions: [
+                PageActionButton(
+                  icon: Icons.close,
+                  label: '关闭',
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: ListView(
+              primary: false,
+              shrinkWrap: true,
+              padding: EdgeInsets.zero,
+              children: [
+                if (_selected.isNotEmpty) ...[selectedHeader, selectedTags],
+                if (_options.isNotEmpty) availableHeader,
+                availableTags,
+              ],
+            ),
+          ),
+          footer,
+        ],
+      );
+    }
     return Scaffold(
       backgroundColor: scheme.surface,
       appBar: AppBar(
@@ -163,71 +301,18 @@ class _TagSelectionPageState extends State<TagSelectionPage> {
               children: [
                 const SizedBox(height: 8),
                 if (_selected.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text('已选', style: sectionStyle)),
-                        TextButton(
-                          onPressed: () => setState(_selected.clear),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 32),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: const Text('清空'),
-                        ),
-                      ],
-                    ),
-                  ),
+                  selectedHeader,
                   ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: selectedHeight),
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final tag in _selected)
-                            _tag(tag, selected: true),
-                        ],
-                      ),
-                    ),
+                    child: SingleChildScrollView(child: selectedTags),
                   ),
                 ],
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Text('可选${widget.label}', style: sectionStyle),
-                ),
+                availableHeader,
                 Expanded(
                   child: ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    children: [
-                      if (available.isNotEmpty)
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final tag in available)
-                              _tag(tag, selected: false),
-                          ],
-                        )
-                      else
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          child: Text(
-                            _options.isEmpty
-                                ? (widget.allowCreate
-                                      ? '还没有${widget.label}，点击右上角＋新建'
-                                      : '还没有可选${widget.label}')
-                                : '所有${widget.label}都已选中',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                    ],
+                    padding: EdgeInsets.zero,
+                    children: [availableTags],
                   ),
                 ),
               ],
@@ -235,20 +320,7 @@ class _TagSelectionPageState extends State<TagSelectionPage> {
           },
         ),
       ),
-      bottomNavigationBar: FixedPageActions(
-        children: [
-          Expanded(
-            child: FilledButton(
-              onPressed: () => Navigator.pop(context, _selected),
-              child: Text(
-                widget.limit == 1
-                    ? '完成选择'
-                    : '完成 · 已选 ${_selected.length}/${widget.limit}',
-              ),
-            ),
-          ),
-        ],
-      ),
+      bottomNavigationBar: footer,
     );
   }
 }

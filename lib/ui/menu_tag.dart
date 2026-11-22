@@ -2,6 +2,34 @@ import 'package:flutter/material.dart';
 import 'menu_icon.dart';
 import 'menu_tag_colors.dart';
 
+class MenuTagPill extends StatelessWidget {
+  const MenuTagPill(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = MenuTagColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      decoration: BoxDecoration(
+        color: colors.background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.border),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          height: 1.65,
+          fontWeight: FontWeight.w500,
+          color: colors.foreground,
+        ),
+      ),
+    );
+  }
+}
+
 class MenuTag extends StatelessWidget {
   const MenuTag(
     this.label, {

@@ -8,6 +8,12 @@ import 'package:flutter/services.dart';
 // Native matching preserves these cases without rewriting the user's pattern.
 const _patternChannel = MethodChannel('com.seakyluo.random_menu/tag_patterns');
 
+bool matchesTagKeywords(
+  String name,
+  List<String> keywords,
+  List<String> exclusions,
+) => keywords.any(name.contains) && !exclusions.any(name.contains);
+
 Future<void> validateLegacyPatterns(List<String> patterns) async {
   if (patterns.isEmpty) return;
   try {

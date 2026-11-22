@@ -128,9 +128,19 @@ Future<MenuData> _read(
     'literal': {},
     'pattern': {},
   };
+  final legacyRuleIds = Map<String, int>.from(
+    settings['legacyTagRuleIds'] as Map? ?? const {},
+  );
+  final ruleTimes = {
+    'literal': settings['tagRuleCreatedAt'] as Map? ?? const {},
+    'pattern': settings['patternTagRuleCreatedAt'] as Map? ?? const {},
+  };
   for (final row in rows['auto_tag_rules']!) {
     final mode = row['mode'] as String, key = row['rule_key'] as String;
     rules[mode]![key] = values[(mode, key)] ?? [];
+    if (!ruleTimes[mode]!.containsKey(key)) {
+      legacyRuleIds.putIfAbsent('$mode:$key', () => row['rowid'] as int);
+    }
   }
   final draft = settings['recipeDraft'] as Map<String, dynamic>?;
   if (draft != null) draft['imagePaths'] = images('draft', '', '');
@@ -160,6 +170,7 @@ Future<MenuData> _read(
     'dislikes': [for (final row in rows['dislikes']!) row['name']],
     'tagRules': rules['literal'],
     'patternTagRules': rules['pattern'],
+    'legacyTagRuleIds': legacyRuleIds,
   });
   data.recipePositions = {
     ...?current?.recipePositions,
@@ -234,7 +245,13 @@ bool _queueReadTable(Batch batch, String table, MenuWriteScope scope) {
   };
   final filter = _rowFilter(table, scope);
   if (filter.$1 == '0') return false;
-  batch.query(table, where: filter.$1, whereArgs: filter.$2, orderBy: order);
+  batch.query(
+    table,
+    columns: table == 'auto_tag_rules' ? ['*', 'rowid'] : null,
+    where: filter.$1,
+    whereArgs: filter.$2,
+    orderBy: order,
+  );
   return true;
 }
 

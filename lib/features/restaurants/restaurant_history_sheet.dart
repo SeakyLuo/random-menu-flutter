@@ -65,7 +65,11 @@ class _HistorySheet extends StatelessWidget {
             const SizedBox(height: 12),
             Expanded(
               child: history.isEmpty
-                  ? const Center(child: Text('搜索后，关键词会保留在这里。'))
+                  ? const EmptyState(
+                      icon: Icons.history,
+                      title: '还没有搜索历史',
+                      message: '搜索后，关键词会保留在这里。',
+                    )
                   : ListView.builder(
                       itemCount: history.length,
                       itemBuilder: (_, index) {
