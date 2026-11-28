@@ -14,56 +14,24 @@ import tarfile
 import tempfile
 import time
 
+from terminal_progress import TransferProgress, duration, estimate_tar_bytes
+
 PACKAGE = 'com.seakyluo.random_menu'
 DB = 'files/random_menu/menu.db'
 MIB = 1024 * 1024
 
 
-def duration(seconds):
-    minutes, seconds = divmod(round(seconds), 60)
-    return f'{minutes} 分 {seconds:02d} 秒' if minutes else f'{seconds} 秒'
-
-
-def estimate_archive_bytes(file_sizes):
-    # Each regular tar member has a 512-byte header and 512-byte data blocks.
-    return 1024 + sum(512 + (int(size) + 511) // 512 * 512
-                      for size in file_sizes.splitlines())
-
-
 def copy_archive(command, path, estimated_bytes):
-    started = last_report = time.monotonic()
-    transferred = 0
-    terminal = sys.stderr.isatty()
-
-    def report(now, *, done=False):
-        elapsed = now - started
-        if done:
-            message = f'{path.stem}  100%  用时 {duration(elapsed)}'
-        else:
-            speed = transferred / elapsed
-            percent = min(99, 100 * transferred // estimated_bytes)
-            remaining = estimated_bytes - transferred
-            estimate = f'剩约 {duration(remaining / speed)}' if remaining > 0 else '收尾中'
-            message = f'{path.stem}  {percent}%  {estimate}'
-        print(('\r\x1b[2K' if terminal else '') + message,
-              file=sys.stderr, end='\n' if done or not terminal else '', flush=True)
-
-    with path.open('wb') as stream, subprocess.Popen(
-        command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-    ) as process:
-        while chunk := process.stdout.read1(MIB):
-            stream.write(chunk)
-            transferred += len(chunk)
-            now = time.monotonic()
-            if now - last_report >= (1 if terminal else 3):
-                report(now)
-                last_report = now
-        return_code = process.wait()
-        if return_code:
-            if terminal and last_report != started:
-                print(file=sys.stderr, flush=True)
-            raise subprocess.CalledProcessError(return_code, command)
-    report(time.monotonic(), done=True)
+    with TransferProgress(path.stem, estimated_bytes) as progress:
+        with path.open('wb') as stream, subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        ) as process:
+            while chunk := process.stdout.read1(MIB):
+                stream.write(chunk)
+                progress.advance(len(chunk))
+            return_code = process.wait()
+            if return_code:
+                raise subprocess.CalledProcessError(return_code, command)
 
 
 def sha256(path):
@@ -138,7 +106,7 @@ def main():
     members = {'外部照片.tar': set()}
     for name, parts, find in archives:
         sizes = device(*find, '-type', 'f', '-exec', 'stat', '-c', '%s', '{}', '+')
-        estimated_bytes = estimate_archive_bytes(sizes)
+        estimated_bytes = estimate_tar_bytes(sizes)
         copy_archive([*command, *parts], output / name, estimated_bytes)
         with tarfile.open(output / name) as archive:
             members[name] = set(archive.getnames())

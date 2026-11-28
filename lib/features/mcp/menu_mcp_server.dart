@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data' show BytesBuilder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../../core/menu_store.dart';
@@ -159,21 +160,30 @@ class MenuMcpServer extends ChangeNotifier {
         response.statusCode = HttpStatus.unsupportedMediaType;
         return;
       }
-      final bytes = <int>[];
+      final bytes = BytesBuilder(copy: false);
       await for (final chunk in request) {
-        if (bytes.length + chunk.length > 2 * 1024 * 1024) {
+        if (bytes.length + chunk.length >
+            MenuMcpTools.photoBase64Limit + 16 * 1024) {
           response.statusCode = HttpStatus.requestEntityTooLarge;
           return;
         }
-        bytes.addAll(chunk);
+        bytes.add(chunk);
       }
-      final rpc = jsonDecode(utf8.decode(bytes)) as Map;
+      final bodySize = bytes.length;
+      final rpc = jsonDecode(utf8.decode(bytes.takeBytes())) as Map;
       id = rpc['id'];
       if (rpc['jsonrpc'] != '2.0' || rpc['method'] is! String) {
         throw const FormatException('Invalid JSON-RPC request');
       }
       if (!rpc.containsKey('id')) {
         response.statusCode = HttpStatus.accepted;
+        return;
+      }
+      if (bodySize > 2 * 1024 * 1024 &&
+          (rpc['method'] != 'tools/call' ||
+              rpc['params'] is! Map ||
+              (rpc['params'] as Map)['name'] != 'attach_visit_photo')) {
+        response.statusCode = HttpStatus.requestEntityTooLarge;
         return;
       }
       final suppliedVersion = request.headers.value('MCP-Protocol-Version');

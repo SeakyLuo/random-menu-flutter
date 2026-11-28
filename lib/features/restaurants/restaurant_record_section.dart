@@ -72,11 +72,11 @@ class _RestaurantRecordSectionState extends State<RestaurantRecordSection> {
       return height;
     }
 
-    double foodHeight(Visit visit) {
+    double foodHeight(Visit visit, Iterable<VisitDish> dishes) {
       final cached = _foodHeights[visit];
       if (cached != null) return cached;
       var height = 0.0;
-      for (final dish in visit.items) {
+      for (final dish in dishes) {
         final summary = restaurantFoodSummary(
           dish,
           package: visit.packageFor(dish),
@@ -94,6 +94,12 @@ class _RestaurantRecordSectionState extends State<RestaurantRecordSection> {
     }
 
     final sorted = [...records]..sort((a, b) => b.date.compareTo(a.date));
+    final previews = sorted.map(
+      (visit) => (
+        visit,
+        visit.items.indexed.where((entry) => entry.$2.isDish).toList(),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -122,7 +128,7 @@ class _RestaurantRecordSectionState extends State<RestaurantRecordSection> {
           ),
         ),
         if (sorted.isEmpty) const EmptyStateHint('暂无消费记录'),
-        for (final visit in sorted)
+        for (final (visit, dishes) in previews)
           Padding(
             key: ValueKey(visit.id),
             padding: const EdgeInsets.only(bottom: 12),
@@ -231,17 +237,20 @@ class _RestaurantRecordSectionState extends State<RestaurantRecordSection> {
                             ],
                           ),
                         ),
-                      if (visit.items.isNotEmpty) ...[
+                      if (dishes.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         SizedBox(
-                          height: foodHeight(visit),
+                          height: foodHeight(
+                            visit,
+                            dishes.map((entry) => entry.$2),
+                          ),
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
-                            itemCount: visit.items.length,
+                            itemCount: dishes.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(width: 10),
                             itemBuilder: (_, index) {
-                              final dish = visit.items[index];
+                              final (itemIndex, dish) = dishes[index];
                               final summary = restaurantFoodSummary(
                                 dish,
                                 package: visit.packageFor(dish),
@@ -251,7 +260,7 @@ class _RestaurantRecordSectionState extends State<RestaurantRecordSection> {
                                 width: 124,
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(10),
-                                  onTap: () => onDish(visit, index),
+                                  onTap: () => onDish(visit, itemIndex),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,

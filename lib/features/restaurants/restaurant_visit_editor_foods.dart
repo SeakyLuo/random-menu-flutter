@@ -289,6 +289,74 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
     await _changeFoods(nextItems: changed, nextPackages: packages);
   }
 
+  Future<void> mergeItems(VisitDish source, VisitDish target) async {
+    if (busy || !items.contains(source) || !items.contains(target)) return;
+    bool hasDetails(VisitDish dish) =>
+        dish.name.isNotEmpty ||
+        dish.note.isNotEmpty ||
+        dish.price != 0 ||
+        dish.quantity != 1;
+    final sourceHasDetails = hasDetails(source);
+    final details = hasDetails(target) ? target : source;
+    final coverDishId = widget.restaurant.coverDishId;
+    final keepSourceCover = coverDishId == source.dishId;
+    final merged = VisitDish(
+      dishId: keepSourceCover ? source.dishId : target.dishId,
+      name: details.name,
+      isDish: true,
+      packageId: target.packageId,
+      price: details.price,
+      quantity: details.quantity,
+      note: {
+        target.note,
+        source.note,
+      }.where((note) => note.isNotEmpty).join('\n'),
+      imagePaths: {
+        if (keepSourceCover) ...source.imagePaths,
+        ...target.imagePaths,
+        ...source.imagePaths,
+      }.toList(),
+    );
+
+    Future<bool> saveMerge(VisitDish dish) async {
+      if (!items.contains(source) || !items.contains(target)) {
+        showToast(context, '菜品明细已变化，请重新拖动');
+        return false;
+      }
+      final before = [...items];
+      final changed = [
+        for (final item in before)
+          if (!identical(item, source)) identical(item, target) ? dish : item,
+      ];
+      final saved = await _changeFoods(
+        nextItems: changed,
+        nextPackages: packages,
+      );
+      if (saved && mounted) {
+        dismissDishUndo = showToast(
+          context,
+          '已合并为一道菜',
+          onAction: () =>
+              _changeFoods(nextItems: before, nextPackages: packages),
+        );
+      }
+      return saved;
+    }
+
+    if (!sourceHasDetails) {
+      await saveMerge(merged);
+      return;
+    }
+    await editVisitDish(
+      context,
+      merged,
+      merging: true,
+      currency: currency,
+      packages: packages,
+      onSave: (dish, _) => saveMerge(dish),
+    );
+  }
+
   Future<void> removePackage(VisitPackage package) async {
     final count = items.where((i) => i.packageId == package.id).length;
     final remaining = packages.where((p) => p.id != package.id).toList();

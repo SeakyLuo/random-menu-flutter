@@ -164,7 +164,7 @@ class RestaurantVisitCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (visit.items.isNotEmpty)
+              if (visit.items.any((item) => verticalFoods || item.isDish))
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: VisitFoodList(
@@ -174,6 +174,7 @@ class RestaurantVisitCard extends StatelessWidget {
                     items: visit.items,
                     packages: visit.packages,
                     vertical: verticalFoods,
+                    dishesOnly: !verticalFoods,
                   ),
                 ),
               if (visit.items.isEmpty && visit.dishes.isNotEmpty)

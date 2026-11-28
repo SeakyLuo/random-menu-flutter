@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:crypto/crypto.dart';
 import '../../core/menu_store.dart';
 import '../../core/models.dart';
@@ -13,6 +14,7 @@ class MenuMcpTools {
   static const _text = {'type': 'string'};
   static const _strings = {'type': 'array', 'items': _text, 'maxItems': 100};
   static const _flag = {'type': 'boolean'};
+  static const photoBase64Limit = 8 * 1024 * 1024;
   static const _number = {'type': 'number', 'minimum': 0};
   static const _address = {
     'type': 'object',
@@ -145,6 +147,29 @@ class MenuMcpTools {
   List<Map<String, Object?>> get definitions => [
     ...MenuMcpSqlTools.definitions,
     ...MenuMcpBackupTools.definitions,
+    {
+      'name': 'attach_visit_photo',
+      'title': '添加消费记录照片',
+      'description':
+          '向已有消费记录追加一张照片。先调用 get_visit 获取 version。传 dishId 时添加到指定菜品，省略时添加到消费记录。接受 JPG、PNG 或 WebP 的原始 Base64，每张最多 6 MiB。成功后返回新 version，继续添加时使用新 version。',
+      'annotations': {
+        'readOnlyHint': false,
+        'destructiveHint': false,
+        'openWorldHint': false,
+      },
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'restaurantId': _text,
+          'id': _text,
+          'dishId': _text,
+          'expectedVersion': _text,
+          'base64': {'type': 'string', 'maxLength': photoBase64Limit},
+        },
+        'required': ['restaurantId', 'id', 'expectedVersion', 'base64'],
+        'additionalProperties': false,
+      },
+    },
     for (final kind in ['recipe', 'restaurant', 'visit'])
       for (final action in ['list', 'get', 'create', 'update', 'delete'])
         _definition(kind, action),
@@ -220,6 +245,7 @@ class MenuMcpTools {
     if (MenuMcpBackupTools.names.contains(name)) {
       return MenuMcpBackupTools(store).call(name, args);
     }
+    if (name == 'attach_visit_photo') return _attachVisitPhoto(args);
     final split = name.indexOf('_');
     final action = name.substring(0, split), kind = name.substring(split + 1);
     List<Map<String, dynamic>> records(MenuData data) => switch (kind) {
@@ -546,6 +572,64 @@ class MenuMcpTools {
       result.add(item);
     }
     return result;
+  }
+
+  Future<Map<String, Object?>> _attachVisitPhoto(
+    Map<String, dynamic> args,
+  ) async {
+    final restaurantId = args['restaurantId'] as String;
+    final visitId = args['id'] as String;
+    final dishId = args['dishId'] as String?;
+    final encoded = args['base64'] as String;
+    if (encoded.length > photoBase64Limit) {
+      throw ArgumentError('照片最大支持 6 MiB。');
+    }
+    final bytes = base64Decode(encoded);
+    bool startsWith(List<int> prefix, [int offset = 0]) =>
+        bytes.length >= offset + prefix.length &&
+        prefix.asMap().entries.every(
+          (entry) => bytes[offset + entry.key] == entry.value,
+        );
+    final extension = startsWith([0xff, 0xd8, 0xff])
+        ? 'jpg'
+        : startsWith([137, 80, 78, 71, 13, 10, 26, 10])
+        ? 'png'
+        : startsWith(ascii.encode('RIFF')) &&
+              startsWith(ascii.encode('WEBP'), 8)
+        ? 'webp'
+        : throw const FormatException('照片必须是 JPG、PNG 或 WebP。');
+
+    final temporary = await Directory.systemTemp.createTemp('menu_photo_');
+    String? keptPath;
+    var committed = false;
+    try {
+      final input = await File(
+        '${temporary.path}/upload.$extension',
+      ).writeAsBytes(bytes);
+      final path = keptPath = await store.photos.keep(input.path);
+      late Map<String, dynamic> saved;
+      await store.update(MenuWriteScope.visit(restaurantId, visitId), (data) {
+        final visit = _restaurant(
+          data,
+          restaurantId,
+        ).records.firstWhere((visit) => visit.id == visitId);
+        if (args['expectedVersion'] != version(visit.toJson())) {
+          throw StateError('消费记录已变更，请重新读取后再添加照片。');
+        }
+        if (dishId == null) {
+          visit.imagePaths = [...visit.imagePaths, path];
+        } else {
+          final dish = visit.items.firstWhere((dish) => dish.dishId == dishId);
+          dish.imagePaths = [...dish.imagePaths, path];
+        }
+        saved = visit.toJson();
+      });
+      committed = true;
+      return {'record': saved, 'version': version(saved)};
+    } finally {
+      await temporary.delete(recursive: true);
+      if (!committed && keptPath != null) await File(keptPath).delete();
+    }
   }
 
   // A content token detects changes made by both the UI and external clients.

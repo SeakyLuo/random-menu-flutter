@@ -7,6 +7,9 @@ import 'random_recipe_card.dart';
 
 enum PickAction { add, skip }
 
+double menuArrivalBlend(double progress) =>
+    const Interval(.68, 1, curve: Curves.easeOut).transform(progress);
+
 class RandomDeck extends StatefulWidget {
   const RandomDeck({
     super.key,
@@ -72,6 +75,7 @@ class RandomDeckState extends State<RandomDeck>
       _busy = true;
       _action = action;
       _from = _drag;
+      _returnProgress = _dragProgress;
     });
     widget.onBusy(true);
     final box = _stage.currentContext!.findRenderObject()! as RenderBox;
@@ -189,7 +193,7 @@ class RandomDeckState extends State<RandomDeck>
                     ? _returnProgress * (1 - _curve)
                     : _action == null
                     ? _dragProgress
-                    : _curve;
+                    : lerpDouble(_returnProgress, 1, _curve)!;
                 final front = _settling
                     ? Offset.lerp(_from, Offset.zero, _curve)!
                     : _action != null
@@ -249,10 +253,16 @@ class RandomDeckState extends State<RandomDeck>
                                         progress,
                                       )!,
                                 child: Opacity(
-                                  opacity:
-                                      depth == 0 && _action == PickAction.skip
-                                      ? 1 - _curve
-                                      : 1,
+                                  opacity: depth != 0
+                                      ? 1
+                                      : _recoveringAdd
+                                      ? 1 - menuArrivalBlend(1 - _curve)
+                                      : switch (_action) {
+                                          PickAction.add =>
+                                            1 - menuArrivalBlend(_curve),
+                                          PickAction.skip => 1 - _curve,
+                                          null => 1,
+                                        },
                                   child: GestureDetector(
                                     onPanStart: _locked
                                         ? null

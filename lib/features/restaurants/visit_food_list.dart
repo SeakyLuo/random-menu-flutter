@@ -16,6 +16,7 @@ class VisitFoodList extends StatelessWidget {
     required this.items,
     required this.packages,
     required this.vertical,
+    this.dishesOnly = false,
   });
 
   final String restaurantId;
@@ -27,9 +28,7 @@ class VisitFoodList extends StatelessWidget {
       ? null
       : packages.firstWhere((p) => p.id == dish.packageId);
   final bool vertical;
-
-  bool get _showRows =>
-      vertical || items.every((dish) => dish.imagePaths.isEmpty);
+  final bool dishesOnly;
 
   String _price(VisitDish dish) =>
       '${currency.symbol}${money(dish.price)}${dish.quantity > 1 ? ' × ${dish.quantity}' : ''}';
@@ -54,7 +53,7 @@ class VisitFoodList extends StatelessWidget {
     ),
   );
 
-  Widget _fields(BuildContext context, VisitDish dish) {
+  Widget _fields(BuildContext context, VisitDish dish, bool showRows) {
     final package = packageFor(dish);
     final summary = restaurantFoodSummary(
       dish,
@@ -62,11 +61,11 @@ class VisitFoodList extends StatelessWidget {
       package: package,
     );
     final secondaryStyle = TextStyle(
-      fontSize: _showRows ? 14 : 12,
+      fontSize: showRows ? 14 : 12,
       height: 1.5,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
-    if (_showRows) {
+    if (showRows) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -130,43 +129,57 @@ class VisitFoodList extends StatelessWidget {
     );
   }
 
-  Widget _tile(BuildContext context, VisitDish dish, double width) => InkWell(
-    borderRadius: BorderRadius.circular(9),
-    onTap: () => showVisitDishDetail(
-      context,
-      restaurantId: restaurantId,
-      visitId: visitId,
-      itemIndex: items.indexOf(dish),
-    ),
-    child: _showRows
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (dish.imagePaths.isNotEmpty) ...[
-                _image(context, dish, 104),
-                const SizedBox(width: 12),
+  Widget _tile(
+    BuildContext context,
+    (int, VisitDish) entry,
+    double width, {
+    required bool showRows,
+  }) {
+    final (itemIndex, dish) = entry;
+    return InkWell(
+      borderRadius: BorderRadius.circular(9),
+      onTap: () => showVisitDishDetail(
+        context,
+        restaurantId: restaurantId,
+        visitId: visitId,
+        itemIndex: itemIndex,
+      ),
+      child: showRows
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (dish.isDish && dish.imagePaths.isNotEmpty) ...[
+                  _image(context, dish, 104),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(child: _fields(context, dish, showRows)),
               ],
-              Expanded(child: _fields(context, dish)),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _image(context, dish, width),
-              const SizedBox(height: 6),
-              _fields(context, dish),
-            ],
-          ),
-  );
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _image(context, dish, width),
+                const SizedBox(height: 6),
+                _fields(context, dish, showRows),
+              ],
+            ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (_showRows) {
+    final entries = [
+      for (final entry in items.indexed)
+        if (!dishesOnly || entry.$2.isDish) entry,
+    ];
+    final showRows =
+        vertical || entries.every((entry) => entry.$2.imagePaths.isEmpty);
+    if (showRows) {
       return Column(
         children: [
-          for (var i = 0; i < items.length; i++) ...[
+          for (final (i, entry) in entries.indexed) ...[
             if (i > 0) const SizedBox(height: 12),
-            _tile(context, items[i], 104),
+            _tile(context, entry, 104, showRows: true),
           ],
         ],
       );
@@ -195,38 +208,42 @@ class VisitFoodList extends StatelessWidget {
       return result;
     }
 
-    final height = items.fold<double>(
-      0,
-      (height, dish) => math.max(
-        height,
-        90 +
-            textHeight(dish.name, 13, 1.4, FontWeight.w500) +
-            (restaurantFoodSummary(
-                  dish,
-                  currency: currency,
-                  package: packageFor(dish),
-                ).isNotEmpty
-                ? textHeight(
-                    restaurantFoodSummary(
+    final height = entries
+        .map((entry) => entry.$2)
+        .fold<double>(
+          0,
+          (height, dish) => math.max(
+            height,
+            90 +
+                textHeight(dish.name, 13, 1.4, FontWeight.w500) +
+                (restaurantFoodSummary(
                       dish,
                       currency: currency,
                       package: packageFor(dish),
-                    ),
-                    12,
-                    1.5,
-                    FontWeight.w400,
-                  )
-                : 0),
-      ),
-    );
+                    ).isNotEmpty
+                    ? textHeight(
+                        restaurantFoodSummary(
+                          dish,
+                          currency: currency,
+                          package: packageFor(dish),
+                        ),
+                        12,
+                        1.5,
+                        FontWeight.w400,
+                      )
+                    : 0),
+          ),
+        );
     return SizedBox(
       height: height,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: items.length,
+        itemCount: entries.length,
         separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, index) =>
-            SizedBox(width: width, child: _tile(context, items[index], width)),
+        itemBuilder: (context, index) => SizedBox(
+          width: width,
+          child: _tile(context, entries[index], width, showRows: false),
+        ),
       ),
     );
   }

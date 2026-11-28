@@ -16,6 +16,7 @@ class RestaurantDishCard extends StatelessWidget {
     required this.onTap,
     this.quantity = 1,
     this.package,
+    this.showPhotoPlaceholder = true,
   });
 
   final String name;
@@ -25,6 +26,7 @@ class RestaurantDishCard extends StatelessWidget {
   final String note;
   final int quantity;
   final VisitPackage? package;
+  final bool showPhotoPlaceholder;
   final VoidCallback onTap;
 
   @override
@@ -39,37 +41,39 @@ class RestaurantDishCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x24172c21),
-                      blurRadius: 12,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: paths.isEmpty
-                      ? ColoredBox(
-                          color: scheme.surfaceContainer,
-                          child: Center(
-                            child: MenuIcon(
-                              Icons.ramen_dining_outlined,
-                              size: 30,
-                              color: scheme.onSurfaceVariant,
+            if (paths.isNotEmpty || showPhotoPlaceholder) ...[
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x24172c21),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: paths.isEmpty
+                        ? ColoredBox(
+                            color: scheme.surfaceContainer,
+                            child: Center(
+                              child: MenuIcon(
+                                Icons.ramen_dining_outlined,
+                                size: 30,
+                                color: scheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        )
-                      : LocalPhoto(path: paths.first),
+                          )
+                        : LocalPhoto(path: paths.first),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
+              const SizedBox(height: 8),
+            ],
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

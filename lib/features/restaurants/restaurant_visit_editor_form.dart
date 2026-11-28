@@ -83,7 +83,7 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
                     Text(
                       saving
                           ? '保存中…'
-                          : widget.draftOnly
+                          : widget.draftOnly && widget.onSaveDraft == null
                           ? '完成'
                           : '保存记录',
                       style: const TextStyle(fontSize: 15),
@@ -355,6 +355,7 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
                           onEdit: (dish) => editItem(items.indexOf(dish)),
                           onRemove: removeItem,
                           onReorder: moveGroupItem,
+                          onMerge: mergeItems,
                           onEditPackage: editPackage,
                           onRemovePackage: removePackage,
                           onAdd: (packageId) => addItem(packageId: packageId),

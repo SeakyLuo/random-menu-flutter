@@ -13,6 +13,7 @@ import 'restaurant_dish_cover_menu.dart';
 Future<VisitDish?> editVisitDish(
   BuildContext context,
   VisitDish item, {
+  bool merging = false,
   bool requirePrice = false,
   MenuCurrency currency = MenuCurrency.cny,
   ValueChanged<MenuCurrency>? onCurrencyChanged,
@@ -25,6 +26,7 @@ Future<VisitDish?> editVisitDish(
   MaterialPageRoute(
     builder: (_) => _VisitDishEditor(
       item: item,
+      merging: merging,
       currency: currency,
       onCurrencyChanged: onCurrencyChanged,
       requirePrice: requirePrice,
@@ -39,6 +41,7 @@ Future<VisitDish?> editVisitDish(
 class _VisitDishEditor extends StatefulWidget {
   const _VisitDishEditor({
     required this.item,
+    required this.merging,
     required this.currency,
     this.onCurrencyChanged,
     this.requirePrice = false,
@@ -51,6 +54,7 @@ class _VisitDishEditor extends StatefulWidget {
   final List<VisitPackage> packages;
   final List<String> visitPhotos;
   final VisitDish item;
+  final bool merging;
   final MenuCurrency currency;
   final ValueChanged<MenuCurrency>? onCurrencyChanged;
   final String? restaurantId;
@@ -167,13 +171,14 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
       child: Scaffold(
         backgroundColor: Theme.of(context).colorScheme.surface,
         appBar: AppBar(
-          title: MenuScrollTitle(child: const Text('本次点单')),
+          title: MenuScrollTitle(child: Text(widget.merging ? '合并菜品' : '本次点单')),
           actions: [
-            RestaurantDishCoverMenu(
-              restaurantId: widget.restaurantId,
-              dishId: widget.item.dishId,
-              enabled: !busy,
-            ),
+            if (!widget.merging)
+              RestaurantDishCoverMenu(
+                restaurantId: widget.restaurantId,
+                dishId: widget.item.dishId,
+                enabled: !busy,
+              ),
           ],
           leading: IconButton(
             tooltip: '返回',
@@ -209,6 +214,8 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
                         Text(
                           saving
                               ? '保存中…'
+                              : widget.merging
+                              ? '确认合并'
                               : widget.onSave == null
                               ? '完成'
                               : '保存菜品',
@@ -231,37 +238,55 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
                 primary: true,
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 children: [
+                  if (widget.merging)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        '合并后只保留一条点单，请核对菜名、单价和份数。',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   MenuFieldLabel(
                     '名称',
                     minHeight: 44,
                     bottomSpacing: 4,
-                    trailing: MergeSemantics(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => setState(() => isDish = !isDish),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Checkbox(
-                                value: isDish,
-                                onChanged: (value) =>
-                                    setState(() => isDish = value!),
-                                activeColor: Theme.of(
-                                  context,
-                                ).colorScheme.primary,
-                                materialTapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                                visualDensity: VisualDensity.compact,
+                    trailing: widget.merging
+                        ? null
+                        : MergeSemantics(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setState(() => isDish = !isDish),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 44,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Checkbox(
+                                      value: isDish,
+                                      onChanged: (value) =>
+                                          setState(() => isDish = value!),
+                                      activeColor: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    const Text(
+                                      '菜品',
+                                      style: TextStyle(fontSize: 13),
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                ),
                               ),
-                              const Text('菜品', style: TextStyle(fontSize: 13)),
-                              const SizedBox(width: 4),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
                   ),
                   TextField(
                     controller: name,

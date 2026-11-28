@@ -305,16 +305,8 @@ class VisitDetailPage extends StatelessWidget {
                   )
                 else
                   LayoutBuilder(
-                    builder: (context, constraints) => MasonryGridView.count(
-                      shrinkWrap: true,
-                      primary: false,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.zero,
-                      crossAxisCount: constraints.maxWidth >= 600 ? 2 : 1,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 24,
-                      itemCount: visit.items.length,
-                      itemBuilder: (context, index) {
+                    builder: (context, constraints) {
+                      Widget itemCard(int index) {
                         final dish = visit.items[index];
                         return RestaurantDishCard(
                           name: dish.name,
@@ -324,6 +316,7 @@ class VisitDetailPage extends StatelessWidget {
                           note: dish.note,
                           quantity: dish.quantity,
                           package: visit.packageFor(dish),
+                          showPhotoPlaceholder: false,
                           onTap: () => showVisitDishDetail(
                             context,
                             restaurantId: restaurantId,
@@ -331,8 +324,42 @@ class VisitDetailPage extends StatelessWidget {
                             itemIndex: index,
                           ),
                         );
-                      },
-                    ),
+                      }
+
+                      if (constraints.maxWidth < 600) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final (index, dish)
+                                in visit.items.indexed) ...[
+                              if (index > 0)
+                                SizedBox(
+                                  height:
+                                      dish.imagePaths.isEmpty &&
+                                          visit
+                                              .items[index - 1]
+                                              .imagePaths
+                                              .isEmpty
+                                      ? 12
+                                      : 24,
+                                ),
+                              itemCard(index),
+                            ],
+                          ],
+                        );
+                      }
+                      return MasonryGridView.count(
+                        shrinkWrap: true,
+                        primary: false,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: EdgeInsets.zero,
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 24,
+                        itemCount: visit.items.length,
+                        itemBuilder: (_, index) => itemCard(index),
+                      );
+                    },
                   ),
               ] else if (visit.dishes.isNotEmpty) ...[
                 _VisitSectionTitle('消费明细', count: '${visit.dishes.length} 条'),

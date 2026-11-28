@@ -249,18 +249,23 @@ VoidCallback showToast(
               child: GlassSurface(
                 radius: 18,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: onAction == null ? 14 : 4,
-                  ),
+                  padding: onAction == null
+                      ? const EdgeInsets.symmetric(horizontal: 20, vertical: 14)
+                      : const EdgeInsetsDirectional.fromSTEB(20, 4, 10, 4),
                   child: onAction == null
                       ? Text(message, textAlign: TextAlign.center)
                       : Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Flexible(child: Text(message)),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 6),
                             TextButton(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
                               onPressed: () {
                                 dismiss();
                                 onAction();

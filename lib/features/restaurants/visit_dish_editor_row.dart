@@ -10,7 +10,7 @@ class VisitDishEditorRow extends StatelessWidget {
     required this.dish,
     this.currency = MenuCurrency.cny,
     required this.package,
-    required this.index,
+    required this.dragHandle,
     required this.onEdit,
     required this.onRemove,
   });
@@ -18,7 +18,7 @@ class VisitDishEditorRow extends StatelessWidget {
   final VisitDish dish;
   final MenuCurrency currency;
   final VisitPackage? package;
-  final int index;
+  final Widget dragHandle;
   final VoidCallback onEdit;
   final VoidCallback onRemove;
 
@@ -133,23 +133,7 @@ class VisitDishEditorRow extends StatelessWidget {
                   ),
                 ),
               ),
-              ReorderableDragStartListener(
-                index: index,
-                child: Semantics(
-                  label: '拖动调整${dish.name}顺序',
-                  child: SizedBox(
-                    width: 36,
-                    height: 80,
-                    child: Center(
-                      child: MenuIcon(
-                        Icons.drag_indicator,
-                        size: 20,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              dragHandle,
             ],
           ),
         ),

@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
 import '../../core/models.dart';
+import '../../core/record_conflicts.dart';
+import '../../core/tag_path.dart';
 import '../../ui/widgets.dart';
 import '../../ui/menu_field_label.dart';
 import 'restaurant_address_fields.dart';
@@ -14,39 +16,95 @@ import 'restaurant_record_draft.dart';
 import 'restaurant_record_section.dart';
 import 'restaurant_entries.dart';
 import 'visit_detail_page.dart';
-import 'restaurant_photo_records.dart';
 import 'restaurant_visit_editor.dart';
 import 'visit_dish_editor.dart';
 import 'visit_photo_picker.dart';
 import 'restaurant_quick_create.dart';
+
+final _activePhotoRecords = <String>{};
+
+Future<void> addRestaurantRecordsFromPhotos(
+  BuildContext context,
+  Restaurant restaurant,
+) async {
+  if (!_activePhotoRecords.add(restaurant.id)) return;
+  final store = MenuScope.of(context);
+  try {
+    await performAction(context, () async {
+      final paths = await store.photos.pick(readLocation: true);
+      if (paths.isEmpty) return;
+      final selections = paths.toSet();
+      try {
+        final draft = await buildRestaurantFromPhotos(paths);
+        if (!context.mounted) return;
+        if (draft.missingDates) {
+          showToast(context, '部分照片没有拍摄时间，请核对消费日期');
+        }
+        final current = store.data.restaurants.firstWhere(
+          (entry) => entry.id == restaurant.id,
+        );
+        if (draft.records.length == 1) {
+          await editImportedRestaurantVisit(
+            context,
+            current,
+            draft.records.single,
+            draft.addresses,
+            selections.addAll,
+          );
+        } else {
+          await editRestaurant(
+            context,
+            restaurant: current,
+            initialAddresses: draft.addresses,
+            initialRecords: draft.records,
+          );
+        }
+      } finally {
+        await Future.wait(selections.map(store.photos.releaseSelection));
+      }
+    });
+  } finally {
+    _activePhotoRecords.remove(restaurant.id);
+  }
+}
 
 Future<bool> editRestaurant(
   BuildContext context, {
   Restaurant? restaurant,
   List<RestaurantAddress> initialAddresses = const [],
   List<Visit> initialRecords = const [],
-}) async =>
-    await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(
-        builder: (_) => _RestaurantEditor(
-          restaurant: restaurant,
-          initialAddresses: initialAddresses,
-          initialRecords: initialRecords,
-        ),
-      ),
-    ) ==
-    true;
+}) async {
+  final photos = MenuScope.of(context).photos;
+  final selections = <String>{};
+  try {
+    return await Navigator.push<bool>(
+          context,
+          MaterialPageRoute<bool>(
+            builder: (_) => _RestaurantEditor(
+              restaurant: restaurant,
+              initialAddresses: initialAddresses,
+              initialRecords: initialRecords,
+              onPhotosSelected: selections.addAll,
+            ),
+          ),
+        ) ==
+        true;
+  } finally {
+    await Future.wait(selections.map(photos.releaseSelection));
+  }
+}
 
 class _RestaurantEditor extends StatefulWidget {
   const _RestaurantEditor({
     this.restaurant,
     required this.initialAddresses,
     required this.initialRecords,
+    required this.onPhotosSelected,
   });
   final Restaurant? restaurant;
   final List<RestaurantAddress> initialAddresses;
   final List<Visit> initialRecords;
+  final ValueChanged<List<String>> onPhotosSelected;
   @override
   State<_RestaurantEditor> createState() => _RestaurantEditorState();
 }
@@ -56,11 +114,10 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
   late List<String> categories = [...?widget.restaurant?.categories];
   late final note = TextEditingController(text: widget.restaurant?.note ?? '');
   late List<RestaurantAddress> addresses =
-      (widget.restaurant?.addressEntries ?? widget.initialAddresses)
+      (widget.restaurant?.addressEntries ?? const <RestaurantAddress>[])
           .map((entry) => RestaurantAddress.fromJson(entry.toJson()))
           .toList();
-  late final recordDraft = RestaurantRecordDraft([])
-    ..records.addAll(widget.initialRecords);
+  final recordDraft = RestaurantRecordDraft([]);
   late final _savedAddresses =
       widget.restaurant?.addressEntries
           .map((address) => RestaurantAddress.fromJson(address.toJson()))
@@ -70,11 +127,17 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
   bool get _addressesChanged =>
       jsonEncode(addresses.map((a) => a.toJson()).toList()) !=
       jsonEncode(_savedAddresses.map((a) => a.toJson()).toList());
-  List<Visit> get _currentRecords => widget.restaurant == null
-      ? recordDraft.records
-      : MenuScope.of(
-          context,
-        ).data.restaurants.firstWhere((r) => r.id == draftId).records;
+  List<Visit> get _currentRecords => [
+    ...recordDraft.records,
+    if (widget.restaurant != null)
+      ...MenuScope.of(
+        context,
+      ).data.restaurants.firstWhere((r) => r.id == draftId).records,
+  ];
+
+  bool _isSavedRecord(Visit visit) =>
+      widget.restaurant != null &&
+      !recordDraft.records.any((record) => record.id == visit.id);
 
   Future<void> _openSavedRecord(
     Future<void> Function(Restaurant restaurant) open,
@@ -130,6 +193,7 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
   @override
   void initState() {
     super.initState();
+    _appendPhotoRecords(widget.initialAddresses, widget.initialRecords);
     for (final controller in [name, note]) {
       controller.addListener(changed);
     }
@@ -194,51 +258,56 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
     if (mounted) setState(() => addresses.removeAt(index));
   }
 
-  Future<void> addRecordPhotos() async {
-    if (widget.restaurant != null) {
-      await _openSavedRecord(
-        (restaurant) => addRestaurantRecordsFromPhotos(context, restaurant),
-      );
-      return;
+  void _appendPhotoRecords(
+    List<RestaurantAddress> importedAddresses,
+    List<Visit> records,
+  ) {
+    final byAddress = {
+      for (final address in addresses) address.fullAddress: address,
+    };
+    final mapped = {
+      for (final address in importedAddresses)
+        address.id: byAddress.putIfAbsent(address.fullAddress, () {
+          addresses.add(address);
+          return address;
+        }),
+    };
+    for (final record in records) {
+      final address =
+          mapped[record.addressId] ??
+          (addresses.length == 1 ? addresses.single : null);
+      if (address != null) {
+        record.addressId = address.id;
+        record.address = address.fullAddress;
+      }
     }
+    recordDraft.records.addAll(records);
+  }
 
+  Future<void> addRecordPhotos() async {
     setState(() => picking = true);
     await performAction(context, () async {
       final paths = await MenuScope.of(context).photos.pick(readLocation: true);
       if (paths.isEmpty) return;
+      widget.onPhotosSelected(paths);
       final draft = await buildRestaurantFromPhotos(paths);
       if (!mounted) return;
-      setState(() {
-        for (final address in draft.addresses) {
-          final existing = addresses
-              .where((entry) => entry.fullAddress == address.fullAddress)
-              .firstOrNull;
-          final target = existing ?? address;
-          if (existing == null) addresses.add(address);
-          for (final record in draft.records) {
-            if (record.addressId == address.id) {
-              record.addressId = target.id;
-              record.address = target.fullAddress;
-            }
-          }
-        }
-        for (final record in draft.records) {
-          if (record.addressId.isEmpty && addresses.length == 1) {
-            record.addressId = addresses.single.id;
-            record.address = addresses.single.fullAddress;
-          }
-        }
-        recordDraft.records.addAll(draft.records);
-      });
+      setState(() => _appendPhotoRecords(draft.addresses, draft.records));
       if (draft.missingDates) {
         showToast(context, '部分照片没有拍摄时间，请核对消费日期');
+      }
+      if (draft.records.length == 1) {
+        setState(() => picking = false);
+        await editRecord(draft.records.single);
       }
     });
     if (mounted) setState(() => picking = false);
   }
 
   Future<void> editRecord([Visit? visit]) async {
-    if (widget.restaurant != null) {
+    if (visit == null
+        ? widget.restaurant != null && !recordDraft.dirty
+        : _isSavedRecord(visit)) {
       await _openSavedRecord(
         (restaurant) => editRestaurantVisit(context, restaurant, visit: visit),
       );
@@ -259,6 +328,7 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
           restaurant: snapshot,
           visit: visit,
           draftOnly: true,
+          onPhotosSelected: widget.onPhotosSelected,
         ),
       ),
     );
@@ -299,6 +369,7 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
   }
 
   Future<void> editRecordDish(Visit visit, int index) async {
+    final saved = _isSavedRecord(visit);
     final edited = Visit.fromJson(visit.toJson());
     final dish = await editVisitDish(
       context,
@@ -307,12 +378,12 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
       visitPhotos: visitPhotoPaths(edited.items, edited.imagePaths),
       currency: edited.currency,
       onCurrencyChanged: (value) => edited.currency = value,
-      restaurantId: widget.restaurant?.id,
-      onSave: widget.restaurant == null
+      restaurantId: saved ? draftId : null,
+      onSave: !saved
           ? null
           : (dish, currency) => _saveRecordDish(visit, index, dish, currency),
     );
-    if (dish == null || !mounted || widget.restaurant != null) return;
+    if (dish == null || !mounted || saved) return;
     edited.items[index] = dish;
     edited.dishes = edited.items.map((item) => item.name).toList();
     if (edited.autoCost) edited.totalCost = edited.bill.total;
@@ -326,7 +397,7 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
   }
 
   Future<void> removeRecord(Visit visit) async {
-    if (widget.restaurant != null) {
+    if (_isSavedRecord(visit)) {
       await removeRestaurantVisit(context, draftId, visit);
       return;
     }
@@ -377,7 +448,7 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
     final store = MenuScope.of(context);
     final savedId = draftId;
     final success = await performAction(context, () async {
-      if (widget.restaurant != null) {
+      if (widget.restaurant != null && !recordsChanged) {
         await store.updateRestaurantDetails(
           before: {..._detailsBefore!, 'categories': _storedCategories},
           details: Restaurant(
@@ -397,7 +468,19 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
           ? await recordDraft.prepare(store)
           : const <Visit>[];
       await store.update(MenuWriteScope.restaurant(savedId), (draft) {
-        final restaurant = Restaurant(id: savedId, name: name.text.trim());
+        final existing = widget.restaurant;
+        final restaurant = existing == null
+            ? Restaurant(id: savedId, name: name.text.trim())
+            : draft.restaurants.firstWhere((r) => r.id == savedId);
+        final updateFavorite =
+            existing == null || favorite != existing.favorite;
+        if (existing != null) {
+          requireUnchangedRecord(
+            {..._detailsBefore!, 'categories': _storedCategories},
+            restaurant.toJson(includeRecords: false),
+            ignored: {'coverDishId', if (!updateFavorite) 'favorite'},
+          );
+        }
         final records = recordsChanged
             ? recordDraft.merge(restaurant.records, preparedRecords)
             : restaurant.records;
@@ -408,18 +491,26 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
         )) {
           throw StateError('已有消费记录使用这个地址，请保留该分店');
         }
+        final addressText = {
+          for (final address in addresses) address.id: address.fullAddress,
+        };
+        for (final record in records) {
+          if (record.addressId.isNotEmpty) {
+            record.address = addressText[record.addressId]!;
+          }
+        }
         restaurant.records = records;
         restaurant.name = name.text.trim();
         restaurant.categories = [...categories];
         draft.restaurantCategories = {
           ...draft.restaurantCategories,
-          ...categories,
+          for (final category in categories) ...tagPathPrefixes(category),
         }.toList();
         restaurant.note = note.text.trim();
-        restaurant.favorite = favorite;
+        if (updateFavorite) restaurant.favorite = favorite;
         restaurant.addressEntries = addresses;
         restaurant.addresses = addresses.map((a) => a.fullAddress).toList();
-        draft.restaurants.add(restaurant);
+        if (existing == null) draft.restaurants.add(restaurant);
       });
     });
     if (!mounted) return;

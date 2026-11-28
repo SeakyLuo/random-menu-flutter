@@ -35,11 +35,13 @@ class RestaurantVisitEditor extends StatefulWidget {
     this.visit,
     this.draftOnly = false,
     this.onPhotosSelected,
+    this.onSaveDraft,
   });
   final Restaurant restaurant;
   final Visit? visit;
   final bool draftOnly;
   final ValueChanged<List<String>>? onPhotosSelected;
+  final Future<void> Function(RestaurantVisitDraft)? onSaveDraft;
   @override
   State<RestaurantVisitEditor> createState() => _RestaurantVisitEditorState();
 }
@@ -341,8 +343,22 @@ class _RestaurantVisitEditorState extends State<RestaurantVisitEditor> {
         address: address,
         imagePaths: images,
       );
+      final draft = RestaurantVisitDraft(result, draftAddresses);
+      if (widget.onSaveDraft case final saveDraft?) {
+        setState(() => saving = true);
+        final saved = await performAction(
+          context,
+          () => saveDraft(draft),
+          success: '消费记录已保存',
+        );
+        if (!mounted) return;
+        if (!saved) {
+          setState(() => saving = false);
+          return;
+        }
+      }
       setState(() => leaving = true);
-      Navigator.pop(context, RestaurantVisitDraft(result, draftAddresses));
+      Navigator.pop(context, draft);
       return;
     }
     final store = MenuScope.of(context);

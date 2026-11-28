@@ -16,7 +16,8 @@ import tempfile
 import time
 from uuid import uuid4
 
-from backup_android_data import DB, MIB, PACKAGE, duration, sha256
+from backup_android_data import DB, MIB, PACKAGE, sha256
+from terminal_progress import TransferProgress, duration
 
 BACKUP_NAME = re.compile(r'RandomMenu备份-[0-9]{8}-[0-9]{6}')
 PRIVATE_ARCHIVE = '应用数据.tar'
@@ -132,41 +133,23 @@ def remote(adb, command, *, source=None, capture=False):
 
 
 def upload(command, source):
-    total = source.stat().st_size
-    started = last_report = time.monotonic()
-    transferred = 0
-    terminal = sys.stderr.isatty()
-    interval = 1 if terminal else 3
-
-    def report(details, *, done=False):
-        print(('\r\x1b[2K' if terminal else '') + f'{source.stem}  {details}',
-              file=sys.stderr, end='\n' if done or not terminal else '', flush=True)
-
-    with source.open('rb') as stream, subprocess.Popen(command, stdin=subprocess.PIPE) as process:
-        try:
-            with process.stdin:
-                while chunk := stream.read(MIB):
-                    process.stdin.write(chunk)
-                    transferred += len(chunk)
-                    now = time.monotonic()
-                    if now - last_report >= interval:
-                        speed = transferred / (now - started)
-                        percent = min(99, 100 * transferred // total)
-                        remaining = duration((total - transferred) / speed)
-                        report(f'{percent}%  {speed / MIB:.1f} MiB/s  剩约 {remaining}')
-                        last_report = now
-        except BrokenPipeError:
-            # Report the Android command's exit code if it closed the upload early.
+    with TransferProgress(source.stem, source.stat().st_size) as progress:
+        with source.open('rb') as stream, subprocess.Popen(command, stdin=subprocess.PIPE) as process:
+            try:
+                with process.stdin:
+                    while chunk := stream.read(MIB):
+                        process.stdin.write(chunk)
+                        progress.advance(len(chunk))
+            except BrokenPipeError:
+                # Report the Android command's exit code if it closed the upload early.
+                code = process.wait()
+                if code:
+                    raise subprocess.CalledProcessError(code, command) from None
+                raise
+            progress.show(99, '已发送，等待手机处理…')
             code = process.wait()
             if code:
-                raise subprocess.CalledProcessError(code, command) from None
-            raise
-        if last_report != started:
-            report('99%  已发送，等待手机处理…')
-        code = process.wait()
-        if code:
-            raise subprocess.CalledProcessError(code, command)
-    report(f'100%  用时 {duration(time.monotonic() - started)}', done=True)
+                raise subprocess.CalledProcessError(code, command)
 
 
 def copy_without_diagnostics(source, target, omissions):

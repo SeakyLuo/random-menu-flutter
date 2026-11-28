@@ -41,6 +41,7 @@ class _RandomPageState extends State<RandomPage> {
   final _random = Random();
   bool _busy = false;
   String? _draggingFromMenu;
+  Recipe? _arrivingRecipe;
   List<Recipe> _heldMenu = [];
   List<Recipe> _heldCards = [];
 
@@ -102,6 +103,7 @@ class _RandomPageState extends State<RandomPage> {
     }
     setState(() {
       _busy = busy;
+      if (!busy) _arrivingRecipe = null;
     });
     widget.onBusy(busy);
   }
@@ -109,6 +111,9 @@ class _RandomPageState extends State<RandomPage> {
   Future<bool> _pick(PickAction action, Future<void> animation) async {
     final store = MenuScope.of(context);
     final current = _queue.first;
+    if (action == PickAction.add) {
+      setState(() => _arrivingRecipe = _heldCards.first);
+    }
     var railAnimation = Future<void>.value();
     if (action == PickAction.add && _rail.hasClients) {
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -149,6 +154,7 @@ class _RandomPageState extends State<RandomPage> {
         _reconcile(store.data);
         _heldMenu = _menu(store.data);
         _heldCards = _cards(store.data);
+        _arrivingRecipe = null;
         _arrival.value = 0;
       });
     } else if (failure != null) {
@@ -491,6 +497,8 @@ class _RandomPageState extends State<RandomPage> {
     List<Recipe> menu,
     Widget filterAction,
   ) {
+    final arriving = _arrivingRecipe;
+    final shownMenu = arriving == null ? menu : [arriving, ...menu];
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final countStyle = theme.textTheme.bodySmall?.copyWith(
@@ -564,6 +572,7 @@ class _RandomPageState extends State<RandomPage> {
                       48.0,
                       (constraints.maxWidth - gap * 4) / 5,
                     );
+                    final slot = width + gap;
                     return SizedBox(
                       height: width + 5 + nameHeight,
                       child: Stack(
@@ -577,18 +586,31 @@ class _RandomPageState extends State<RandomPage> {
                             ),
                           ),
                           if (menu.isEmpty)
-                            const Positioned.fill(
-                              child: Center(child: EmptyStateHint('把想吃的菜拖到这里')),
-                            )
-                          else
                             Positioned.fill(
+                              child: ValueListenableBuilder<double>(
+                                valueListenable: _arrival,
+                                builder: (context, progress, child) => Opacity(
+                                  opacity: 1 - menuArrivalBlend(progress),
+                                  child: child,
+                                ),
+                                child: const Center(
+                                  child: EmptyStateHint('把想吃的菜拖到这里'),
+                                ),
+                              ),
+                            ),
+                          if (shownMenu.isNotEmpty)
+                            Positioned.fill(
+                              key: const ValueKey('menu rail'),
+                              right: arriving == null ? 0 : -slot,
                               child: ClipRect(
                                 child: ValueListenableBuilder<double>(
                                   valueListenable: _arrival,
                                   builder: (context, progress, child) =>
                                       Transform.translate(
                                         offset: Offset(
-                                          (width + gap) * progress,
+                                          arriving == null
+                                              ? 0
+                                              : -slot * (1 - progress),
                                           0,
                                         ),
                                         child: child,
@@ -599,11 +621,11 @@ class _RandomPageState extends State<RandomPage> {
                                     physics: _busy
                                         ? const NeverScrollableScrollPhysics()
                                         : null,
-                                    itemCount: menu.length,
+                                    itemCount: shownMenu.length,
                                     findItemIndexCallback: (key) {
                                       final id =
                                           (key as ValueKey<String>).value;
-                                      final index = menu.indexWhere(
+                                      final index = shownMenu.indexWhere(
                                         (recipe) => recipe.id == id,
                                       );
                                       return index == -1 ? null : index;
@@ -611,23 +633,43 @@ class _RandomPageState extends State<RandomPage> {
                                     separatorBuilder: (_, _) =>
                                         const SizedBox(width: gap),
                                     itemBuilder: (context, index) {
-                                      final recipe = menu[index];
-                                      return RandomMenuThumbnail(
+                                      final recipe = shownMenu[index];
+                                      final isArriving =
+                                          recipe.id == arriving?.id;
+                                      return ValueListenableBuilder<double>(
                                         key: ValueKey(recipe.id),
-                                        recipe: recipe,
-                                        width: width,
-                                        enabled: !_busy,
-                                        canDrop: _canDropFromMenu,
-                                        onOpen: _openMenu,
-                                        onDragStarted: () =>
-                                            _startMenuDrag(recipe.id),
-                                        onDragEnd: (accepted) =>
-                                            _finishMenuDrag(
-                                              recipe.id,
-                                              accepted,
+                                        valueListenable: _arrival,
+                                        builder: (context, progress, child) =>
+                                            Transform.translate(
+                                              offset: Offset(
+                                                isArriving
+                                                    ? slot * (1 - progress)
+                                                    : 0,
+                                                0,
+                                              ),
+                                              child: Opacity(
+                                                opacity: isArriving
+                                                    ? menuArrivalBlend(progress)
+                                                    : 1,
+                                                child: child,
+                                              ),
                                             ),
-                                        onRemove: () =>
-                                            _removeFromMenu(recipe.id),
+                                        child: RandomMenuThumbnail(
+                                          recipe: recipe,
+                                          width: width,
+                                          enabled: !_busy,
+                                          canDrop: _canDropFromMenu,
+                                          onOpen: _openMenu,
+                                          onDragStarted: () =>
+                                              _startMenuDrag(recipe.id),
+                                          onDragEnd: (accepted) =>
+                                              _finishMenuDrag(
+                                                recipe.id,
+                                                accepted,
+                                              ),
+                                          onRemove: () =>
+                                              _removeFromMenu(recipe.id),
+                                        ),
                                       );
                                     },
                                   ),
