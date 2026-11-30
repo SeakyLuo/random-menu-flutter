@@ -25,7 +25,7 @@ RestaurantAddress? _photoGroupAddress(
   const maxDriftMeters = 500;
   const extendedDriftMeters = 1000;
   final point = address.location!;
-  final nearby = <String, List<RestaurantAddress>>{};
+  final nearby = <String, List<({int index, RestaurantAddress address})>>{};
   final recent = <String, List<RestaurantAddress>>{};
   for (final (otherIndex, other) in photos.indexed) {
     if (otherIndex == index || other.date == null) continue;
@@ -43,7 +43,10 @@ RestaurantAddress? _photoGroupAddress(
       location.longitude,
     );
     if (distance <= maxDriftMeters) {
-      (nearby[candidate.fullAddress] ??= []).add(candidate);
+      (nearby[candidate.fullAddress] ??= []).add((
+        index: otherIndex,
+        address: candidate,
+      ));
     }
     if (distance <= extendedDriftMeters &&
         elapsed >= -extendedWindow &&
@@ -55,9 +58,15 @@ RestaurantAddress? _photoGroupAddress(
     for (final entry in recent.entries)
       if (entry.value.length >= 3) entry.key: entry.value.first,
     for (final entry in nearby.entries)
-      if (entry.value.length >= 2) entry.key: entry.value.first,
+      if (entry.value.length >= 2) entry.key: entry.value.first.address,
   };
-  return supported.length == 1 ? supported.values.single : address;
+  if (supported.isNotEmpty) {
+    return supported.length == 1 ? supported.values.single : address;
+  }
+  if (nearby.length != 1) return address;
+  final candidate = nearby.values.single.single;
+  // Keep the earlier address when two single photos nominate each other.
+  return candidate.index < index ? candidate.address : address;
 }
 
 Future<RestaurantQuickDraft> buildRestaurantFromPhotos(

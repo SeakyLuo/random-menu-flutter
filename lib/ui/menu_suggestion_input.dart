@@ -19,6 +19,7 @@ class MenuSuggestionInput extends StatefulWidget {
     this.optionsViewOpenDirection = OptionsViewOpenDirection.down,
     this.commaSeparated = false,
     this.adaptToAvailableSpace = false,
+    this.selectOnSubmit = true,
   });
   final TextEditingController controller;
   final List<String> choices;
@@ -33,6 +34,7 @@ class MenuSuggestionInput extends StatefulWidget {
   final OptionsViewOpenDirection optionsViewOpenDirection;
   final bool commaSeparated;
   final bool adaptToAvailableSpace;
+  final bool selectOnSubmit;
 
   @override
   State<MenuSuggestionInput> createState() => _MenuSuggestionInputState();
@@ -272,10 +274,12 @@ class _MenuSuggestionInputState extends State<MenuSuggestionInput>
       textInputAction: widget.onSelected == null
           ? TextInputAction.next
           : TextInputAction.done,
-      onSubmitted: (_) {
-        if (!widget.commaSeparated) submit();
-        if (widget.onSelected == null) _focus.nextFocus();
-      },
+      onSubmitted: widget.selectOnSubmit
+          ? (_) {
+              if (!widget.commaSeparated) submit();
+              if (widget.onSelected == null) _focus.nextFocus();
+            }
+          : null,
       decoration:
           widget.decoration ??
           InputDecoration(

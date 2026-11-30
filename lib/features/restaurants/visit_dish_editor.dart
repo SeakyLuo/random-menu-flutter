@@ -1,11 +1,13 @@
 import '../../ui/menu_icon.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../core/menu_store.dart';
 import '../../core/models.dart';
 import '../../ui/widgets.dart';
 import '../../ui/menu_field_label.dart';
 import '../../ui/menu_numeric_fields.dart';
 import '../../ui/menu_popup.dart';
+import '../../ui/menu_suggestion_input.dart';
 import 'restaurant_images.dart';
 import 'restaurant_food_summary.dart';
 import 'restaurant_dish_cover_menu.dart';
@@ -20,23 +22,40 @@ Future<VisitDish?> editVisitDish(
   List<VisitPackage> packages = const [],
   List<String> visitPhotos = const [],
   String? restaurantId,
+  String? suggestionRestaurantId,
   Future<bool> Function(VisitDish item, MenuCurrency currency)? onSave,
-}) => Navigator.push<VisitDish>(
-  context,
-  MaterialPageRoute(
-    builder: (_) => _VisitDishEditor(
-      item: item,
-      merging: merging,
-      currency: currency,
-      onCurrencyChanged: onCurrencyChanged,
-      requirePrice: requirePrice,
-      packages: packages,
-      visitPhotos: visitPhotos,
-      restaurantId: restaurantId,
-      onSave: onSave,
+}) {
+  final historyId = suggestionRestaurantId ?? restaurantId;
+  final restaurant = historyId == null
+      ? null
+      : MenuScope.of(context).data.restaurants
+            .where((restaurant) => restaurant.id == historyId)
+            .firstOrNull;
+  final visits = [...?restaurant?.records]
+    ..sort((a, b) => b.date.compareTo(a.date));
+  final names = {
+    for (final visit in visits)
+      for (final dish in visit.items)
+        if (dish.isDish && dish.name.isNotEmpty) dish.name,
+  }.toList();
+  return Navigator.push<VisitDish>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => _VisitDishEditor(
+        item: item,
+        merging: merging,
+        currency: currency,
+        onCurrencyChanged: onCurrencyChanged,
+        requirePrice: requirePrice,
+        packages: packages,
+        visitPhotos: visitPhotos,
+        restaurantId: restaurantId,
+        suggestedNames: names,
+        onSave: onSave,
+      ),
     ),
-  ),
-);
+  );
+}
 
 class _VisitDishEditor extends StatefulWidget {
   const _VisitDishEditor({
@@ -48,6 +67,7 @@ class _VisitDishEditor extends StatefulWidget {
     required this.packages,
     required this.visitPhotos,
     required this.restaurantId,
+    required this.suggestedNames,
     this.onSave,
   });
   final bool requirePrice;
@@ -58,6 +78,7 @@ class _VisitDishEditor extends StatefulWidget {
   final MenuCurrency currency;
   final ValueChanged<MenuCurrency>? onCurrencyChanged;
   final String? restaurantId;
+  final List<String> suggestedNames;
   final Future<bool> Function(VisitDish item, MenuCurrency currency)? onSave;
   @override
   State<_VisitDishEditor> createState() => _VisitDishEditorState();
@@ -288,12 +309,22 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
                             ),
                           ),
                   ),
-                  TextField(
-                    controller: name,
-                    style: const TextStyle(fontSize: 15),
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(hintText: '可不填，之后再补充'),
-                  ),
+                  if (isDish && widget.suggestedNames.isNotEmpty)
+                    MenuSuggestionInput(
+                      controller: name,
+                      choices: widget.suggestedNames,
+                      hintText: '可不填，之后再补充',
+                      decoration: const InputDecoration(hintText: '可不填，之后再补充'),
+                      adaptToAvailableSpace: true,
+                      selectOnSubmit: false,
+                    )
+                  else
+                    TextField(
+                      controller: name,
+                      style: const TextStyle(fontSize: 15),
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(hintText: '可不填，之后再补充'),
+                    ),
                   const SizedBox(height: 24),
                   RestaurantImages(
                     paths: images,

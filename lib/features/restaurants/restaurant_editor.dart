@@ -11,7 +11,7 @@ import '../../ui/menu_field_label.dart';
 import 'restaurant_address_fields.dart';
 import 'restaurant_gps_editor.dart';
 import 'restaurant_categories_page.dart';
-import '../../ui/tag_selection_field.dart';
+import '../../ui/hierarchical_tag_input.dart';
 import 'restaurant_record_draft.dart';
 import 'restaurant_record_section.dart';
 import 'restaurant_entries.dart';
@@ -110,6 +110,8 @@ class _RestaurantEditor extends StatefulWidget {
 }
 
 class _RestaurantEditorState extends State<_RestaurantEditor> {
+  final _categoryInput = GlobalKey<HierarchicalTagInputState>();
+  bool _hasPendingCategory = false;
   late final name = TextEditingController(text: widget.restaurant?.name ?? '');
   late List<String> categories = [...?widget.restaurant?.categories];
   late final note = TextEditingController(text: widget.restaurant?.note ?? '');
@@ -185,6 +187,7 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
   bool leaving = false;
   bool get dirty =>
       recordDraft.dirty ||
+      _hasPendingCategory ||
       name.text != (widget.restaurant?.name ?? '') ||
       jsonEncode(categories) != jsonEncode(_storedCategories) ||
       note.text != (widget.restaurant?.note ?? '') ||
@@ -379,6 +382,7 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
       currency: edited.currency,
       onCurrencyChanged: (value) => edited.currency = value,
       restaurantId: saved ? draftId : null,
+      suggestionRestaurantId: widget.restaurant?.id,
       onSave: !saved
           ? null
           : (dish, currency) => _saveRecordDish(visit, index, dish, currency),
@@ -444,6 +448,7 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
         }
       }
     }
+    if (_categoryInput.currentState?.commitPending() == false) return;
     setState(() => saving = true);
     final store = MenuScope.of(context);
     final savedId = draftId;
@@ -618,15 +623,19 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
                     decoration: const InputDecoration(hintText: '记下一家值得再去的店'),
                   ),
                   const SizedBox(height: 16),
-                  TagSelectionField(
+                  HierarchicalTagInput(
+                    key: _categoryInput,
                     label: '菜系',
                     selected: categories,
-                    hierarchical: true,
+                    limit: 10,
+                    allowCreate: true,
                     choices: restaurantCategoryNames(
                       MenuScope.of(context).data,
                     ),
                     busy: busy,
                     onChanged: (value) => setState(() => categories = value),
+                    onPendingChanged: (pending) =>
+                        setState(() => _hasPendingCategory = pending),
                   ),
                   const SizedBox(height: 16),
                   MenuFieldLabel(

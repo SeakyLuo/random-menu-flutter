@@ -98,29 +98,7 @@ class _RecipeTagsPageState extends State<RecipeTagsPage> {
               .toSet()
               .toList();
         }
-        if (data.tagRules.containsKey(oldName)) {
-          data.tagRules[result] = {
-            ...?data.tagRules[result],
-            ...data.tagRules.remove(oldName)!,
-          }.toList();
-          if (data.tagRuleExclusions.remove(oldName) case final exclusions?) {
-            data.tagRuleExclusions[result] = exclusions;
-          }
-          if (data.tagRuleCreatedAt.remove(oldName) case final createdAt?) {
-            data.tagRuleCreatedAt[result] = createdAt;
-          }
-          final previousIdentity = MenuData.tagRuleIdentity(
-            oldName,
-            pattern: false,
-          );
-          if (data.legacyTagRuleIds.remove(previousIdentity) case final id?) {
-            data.legacyTagRuleIds[MenuData.tagRuleIdentity(
-                  result,
-                  pattern: false,
-                )] =
-                id;
-          }
-        }
+        data.updateLiteralRuleTag(oldName, replacement: result);
         data.patternTagRules = data.patternTagRules.map(
           (pattern, tags) => MapEntry(
             pattern,
@@ -155,12 +133,7 @@ class _RecipeTagsPageState extends State<RecipeTagsPage> {
           recipe.tags.remove(tag);
         }
         data.recipeDraft?.tags.remove(tag);
-        data.tagRules.remove(tag);
-        data.tagRuleExclusions.remove(tag);
-        data.tagRuleCreatedAt.remove(tag);
-        data.legacyTagRuleIds.remove(
-          MenuData.tagRuleIdentity(tag, pattern: false),
-        );
+        data.updateLiteralRuleTag(tag);
         data.patternTagRules =
             data.patternTagRules.map(
               (pattern, tags) => MapEntry(

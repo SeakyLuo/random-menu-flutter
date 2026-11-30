@@ -56,6 +56,7 @@ class _PhotoImportPreviewState extends State<PhotoImportPreview> {
     final result = await editVisitDish(
       context,
       group.items[index],
+      suggestionRestaurantId: widget.restaurantId,
       currency: group.currency,
       visitPhotos: visitPhotoPaths(group.items, group.environments),
       onCurrencyChanged: (value) => group.currency = value,
@@ -97,6 +98,7 @@ class _PhotoImportPreviewState extends State<PhotoImportPreview> {
         imagePaths: same.expand((i) => i.imagePaths).toList(),
       ),
       requirePrice: prices.length > 1,
+      suggestionRestaurantId: widget.restaurantId,
       currency: group.currency,
       visitPhotos: visitPhotoPaths(group.items, group.environments),
       onCurrencyChanged: (value) => group.currency = value,

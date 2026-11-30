@@ -145,6 +145,7 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
       currency: currency,
       onCurrencyChanged: (value) => selectedCurrency = value,
       restaurantId: widget.draftOnly ? null : widget.restaurant.id,
+      suggestionRestaurantId: widget.restaurant.id,
       onSave: _independentFoods
           ? (item, selected) => _changeFoods(
               nextItems: [...items, item],
@@ -174,6 +175,7 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
       currency: currency,
       onCurrencyChanged: (value) => selectedCurrency = value,
       restaurantId: widget.draftOnly ? null : widget.restaurant.id,
+      suggestionRestaurantId: widget.restaurant.id,
       onSave: _independentFoods
           ? (item, selected) {
               final changed = [...items];
@@ -351,6 +353,7 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
       context,
       merged,
       merging: true,
+      suggestionRestaurantId: widget.restaurant.id,
       currency: currency,
       packages: packages,
       onSave: (dish, _) => saveMerge(dish),

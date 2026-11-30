@@ -76,7 +76,7 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
           ? []
           : _pattern
           ? data.patternTagRules[existingKey]!
-          : [existingKey];
+          : data.tagsForLiteralRule(existingKey);
       if (_pattern) {
         _expression.text = existingKey ?? '';
       } else if (existingKey != null) {
@@ -125,15 +125,19 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
       showToast(context, '请至少填写一个命中关键词');
       return null;
     }
-    if (_tags.isEmpty || (_pattern ? _tags.length > 10 : _tags.length != 1)) {
-      showToast(context, _pattern ? '请选择 1–10 个标签' : '关键词模式请选择一个标签');
+    if (_tags.isEmpty || _tags.length > 10) {
+      showToast(context, '请选择 1–10 个标签');
       return null;
     }
-    final key = _pattern ? _expression.text : _tags.single;
-    final rules = _pattern ? store.data.patternTagRules : store.data.tagRules;
-    if (rules.containsKey(key) &&
+    final key = _pattern
+        ? _expression.text
+        : widget.mode == TagRuleMode.literal
+        ? widget.existingKey ?? newId()
+        : newId();
+    if (_pattern &&
+        store.data.patternTagRules.containsKey(key) &&
         (_mode != widget.mode || key != widget.existingKey)) {
-      showToast(context, _pattern ? '这条正则已存在' : '该标签已有关键词规则，请编辑已有规则');
+      showToast(context, '这条正则已存在');
       return null;
     }
     return (
@@ -156,6 +160,7 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
       data.patternTagRuleCreatedAt.remove(key);
     } else {
       data.tagRules.remove(key);
+      data.literalTagRuleTags.remove(key);
       data.tagRuleCreatedAt.remove(key);
       data.tagRuleExclusions.remove(key);
     }
@@ -201,6 +206,7 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
       if (createdAt != null) data.patternTagRuleCreatedAt[rule.key] = createdAt;
     } else {
       data.tagRules = updated;
+      data.literalTagRuleTags[rule.key] = rule.tags;
       if (createdAt != null) data.tagRuleCreatedAt[rule.key] = createdAt;
       if (rule.exclusions.isNotEmpty) {
         data.tagRuleExclusions[rule.key] = rule.exclusions;
@@ -396,15 +402,14 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
     );
     final data = MenuScope.of(context).data;
     final tagsField = TagSelectionField(
-      label: !_pattern && _tags.length > 1 ? '关键词模式请选择一个标签' : '对应的标签',
+      label: '对应的标签',
       selected: _tags,
       choices: {
         ...orderedRecipeTags(data),
-        ...data.tagRules.keys,
+        ...data.tagRules.keys.expand(data.tagsForLiteralRule),
         ...data.patternTagRules.values.expand((tags) => tags),
       }.toList(),
       busy: _busy,
-      limit: _pattern ? 10 : 1,
       onChanged: (tags) => setState(() => _tagsByMode[_mode] = tags),
     );
     return PopScope(
@@ -485,24 +490,6 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
                                 Padding(padding: formInset, child: conditions),
                                 const SizedBox(height: 20),
                                 Padding(padding: formInset, child: tagsField),
-                                const SizedBox(height: 16),
-                                const Padding(
-                                  padding: formInset,
-                                  child: Divider(height: 1),
-                                ),
-                                ListTile(
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  contentPadding: formInset,
-                                  leading: const MenuIcon(Icons.label_outline),
-                                  title: Text(_previewing ? '正在匹配…' : '补打标签'),
-                                  trailing: const MenuIcon(
-                                    Icons.chevron_right,
-                                    size: 16,
-                                  ),
-                                  onTap: _busy ? null : _preview,
-                                ),
                               ],
                             ),
                     ),
@@ -535,10 +522,20 @@ class _TagRuleEditorState extends State<_TagRuleEditor> {
                           ),
                         ] else ...[
                           Expanded(
+                            child: FilledButton.tonal(
+                              style: menuSheetButtonStyle(
+                                context,
+                                secondary: true,
+                              ),
+                              onPressed: _busy ? null : _preview,
+                              child: Text(_previewing ? '正在匹配…' : '补打标签'),
+                            ),
+                          ),
+                          Expanded(
                             child: FilledButton(
                               style: menuSheetButtonStyle(context),
                               onPressed: _busy ? null : _save,
-                              child: Text(_saving ? '保存中…' : '保存'),
+                              child: Text(_saving ? '保存中…' : '保存规则'),
                             ),
                           ),
                         ],

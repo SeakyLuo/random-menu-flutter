@@ -138,10 +138,6 @@ class VisitCouponCard extends StatelessWidget {
                                   : '${coupon.quantity} 张',
                               style: secondary,
                             ),
-                            if (notApplied) ...[
-                              const SizedBox(height: 4),
-                              Text('未达门槛，本次不抵扣', style: secondary),
-                            ],
                           ],
                         ),
                       ),

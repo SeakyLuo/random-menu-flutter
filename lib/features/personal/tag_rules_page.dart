@@ -54,7 +54,7 @@ class _TagRulesPageState extends State<TagRulesPage> {
               key: rule.key,
               keywords: rule.value,
               exclusions: data.tagRuleExclusions[rule.key] ?? const <String>[],
-              tags: [rule.key],
+              tags: data.tagsForLiteralRule(rule.key),
               createdAt: data.tagRuleCreatedAt[rule.key] ?? 0,
               legacyId:
                   data.legacyTagRuleIds[MenuData.tagRuleIdentity(

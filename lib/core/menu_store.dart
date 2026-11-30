@@ -96,6 +96,7 @@ class MenuStore extends ChangeNotifier {
         draft.themeMode = source.themeMode;
         draft.autoTag = source.autoTag;
         draft.tagRules = source.tagRules;
+        draft.literalTagRuleTags = source.literalTagRuleTags;
         draft.tagRuleExclusions = source.tagRuleExclusions;
         draft.tagRuleCreatedAt = source.tagRuleCreatedAt;
         draft.legacyTagRuleIds = source.legacyTagRuleIds;

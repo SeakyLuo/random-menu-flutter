@@ -352,6 +352,7 @@ class MenuData {
     this.themeMode = 'system',
     this.autoTag = true,
     this.tagRules = const {},
+    this.literalTagRuleTags = const {},
     this.tagRuleExclusions = const {},
     this.tagRuleCreatedAt = const {},
     this.legacyTagRuleIds = const {},
@@ -389,6 +390,7 @@ class MenuData {
   String themeMode;
   bool autoTag;
   Map<String, List<String>> tagRules;
+  Map<String, List<String>> literalTagRuleTags;
   Map<String, List<String>> tagRuleExclusions;
   Map<String, int> tagRuleCreatedAt;
   Map<String, int> legacyTagRuleIds;
@@ -433,6 +435,29 @@ class MenuData {
     return mealCourseTags![course]!.firstOrNull;
   }
 
+  List<String> tagsForLiteralRule(String key) =>
+      literalTagRuleTags[key] ?? [key];
+
+  void updateLiteralRuleTag(String tag, {String? replacement}) {
+    for (final key in tagRules.keys.toList()) {
+      final tags = tagsForLiteralRule(key);
+      if (!tags.contains(tag)) continue;
+      final updated = {
+        for (final value in tags)
+          if (value != tag) value else ?replacement,
+      }.toList();
+      if (updated.isNotEmpty) {
+        literalTagRuleTags[key] = updated;
+      } else {
+        tagRules.remove(key);
+        literalTagRuleTags.remove(key);
+        tagRuleExclusions.remove(key);
+        tagRuleCreatedAt.remove(key);
+        legacyTagRuleIds.remove(tagRuleIdentity(key, pattern: false));
+      }
+    }
+  }
+
   Future<List<String>> inferRecipeTags(String name) async {
     if (!autoTag) return [];
     final result = <String>{};
@@ -442,7 +467,7 @@ class MenuData {
         rule.value,
         tagRuleExclusions[rule.key] ?? const [],
       )) {
-        result.add(rule.key);
+        result.addAll(tagsForLiteralRule(rule.key));
       }
     }
     final matched = await matchLegacyPatterns(
@@ -551,6 +576,10 @@ class MenuData {
       tagRules: (j['tagRules'] as Map<String, dynamic>).map(
         (k, v) => MapEntry(k, List<String>.from(v as List)),
       ),
+      literalTagRuleTags:
+          (j['literalTagRuleTags'] as Map<String, dynamic>? ?? {}).map(
+            (key, tags) => MapEntry(key, List<String>.from(tags as List)),
+          ),
       tagRuleExclusions:
           (j['tagRuleExclusions'] as Map<String, dynamic>?)?.map(
             (tag, words) => MapEntry(tag, List<String>.from(words as List)),
@@ -683,6 +712,7 @@ class MenuData {
     'themeMode': themeMode,
     'autoTag': autoTag,
     'tagRules': tagRules,
+    'literalTagRuleTags': literalTagRuleTags,
     'tagRuleExclusions': tagRuleExclusions,
     'tagRuleCreatedAt': tagRuleCreatedAt,
     'legacyTagRuleIds': legacyTagRuleIds,

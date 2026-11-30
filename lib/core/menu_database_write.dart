@@ -267,6 +267,7 @@ Map<String, dynamic> _settings(MenuData data) => {
   'themeMode': data.themeMode,
   'autoTag': data.autoTag,
   'tagRuleExclusions': data.tagRuleExclusions,
+  'literalTagRuleTags': data.literalTagRuleTags,
   'tagRuleCreatedAt': data.tagRuleCreatedAt,
   'legacyTagRuleIds': data.legacyTagRuleIds,
   'selectedMenu': data.selectedMenu,

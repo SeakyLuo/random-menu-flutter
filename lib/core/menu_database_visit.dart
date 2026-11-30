@@ -109,6 +109,7 @@ Future<({MenuData data, int? position, bool coverInVisit})> _readVisit(
           themeMode: current.themeMode,
           autoTag: current.autoTag,
           tagRules: current.tagRules,
+          literalTagRuleTags: current.literalTagRuleTags,
           tagRuleExclusions: current.tagRuleExclusions,
           tagRuleCreatedAt: current.tagRuleCreatedAt,
           legacyTagRuleIds: current.legacyTagRuleIds,

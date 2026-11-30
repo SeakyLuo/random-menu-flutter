@@ -9,7 +9,7 @@ import '../restaurants/restaurant_address_editor.dart';
 import 'import_models.dart';
 import 'import_photo_editor.dart';
 import 'photo_import_preview.dart';
-import '../../ui/tag_selection_field.dart';
+import '../../ui/hierarchical_tag_input.dart';
 import '../restaurants/restaurant_categories_page.dart';
 
 class PhotoImportPage extends StatefulWidget {
@@ -20,6 +20,8 @@ class PhotoImportPage extends StatefulWidget {
 }
 
 class _PhotoImportPageState extends State<PhotoImportPage> {
+  final _categoryInput = GlobalKey<HierarchicalTagInputState>();
+  bool _hasPendingCategory = false;
   final name = TextEditingController();
   List<String> categories = [];
   final photos = <ImportPhoto>[];
@@ -35,6 +37,7 @@ class _PhotoImportPageState extends State<PhotoImportPage> {
       photos.isNotEmpty ||
       name.text.isNotEmpty ||
       categories.isNotEmpty ||
+      _hasPendingCategory ||
       addresses.length != initialAddressCount;
   @override
   void didChangeDependencies() {
@@ -230,6 +233,7 @@ class _PhotoImportPageState extends State<PhotoImportPage> {
       showToast(context, '请为第 ${missingAddress + 1} 张照片指定分店');
       return;
     }
+    if (_categoryInput.currentState?.commitPending() == false) return;
     final groups = groupImportPhotos(photos, addresses);
     for (final group in groups) {
       group.currency = currency;
@@ -295,12 +299,17 @@ class _PhotoImportPageState extends State<PhotoImportPage> {
                   decoration: const InputDecoration(labelText: '餐厅名称'),
                 ),
                 const SizedBox(height: 18),
-                TagSelectionField(
+                HierarchicalTagInput(
+                  key: _categoryInput,
                   label: '菜系',
                   selected: categories,
-                  hierarchical: true,
+                  limit: 10,
+                  allowCreate: true,
+                  busy: busy,
                   choices: restaurantCategoryNames(MenuScope.of(context).data),
                   onChanged: (value) => setState(() => categories = value),
+                  onPendingChanged: (pending) =>
+                      setState(() => _hasPendingCategory = pending),
                 ),
               ] else
                 Text(
