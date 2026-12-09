@@ -7,7 +7,6 @@ import 'takeaway_records_page.dart';
 import 'dining_stats_details.dart';
 import 'dining_stats_widgets.dart';
 import 'dining_amount_chart.dart';
-import 'restaurants_page.dart';
 
 class DiningStatsPage extends StatefulWidget {
   const DiningStatsPage({super.key});
@@ -29,14 +28,8 @@ class _DiningStatsPageState extends State<DiningStatsPage> {
     );
   }
 
-  void _select(DiningBreakdown kind, DiningGroup group) => Navigator.push<void>(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) => RestaurantsPage.filtered(
-        query: diningGroupFilter(kind, group, _currency),
-      ),
-    ),
-  );
+  void _select(DiningBreakdown kind, DiningGroup group) =>
+      openDiningGroup(context, kind, group, _currency);
 
   @override
   Widget build(BuildContext context) {
@@ -137,6 +130,29 @@ class _DiningStatsPageState extends State<DiningStatsPage> {
                           onSelected: (group) =>
                               _select(DiningBreakdown.quarters, group),
                         ),
+                      ],
+                    ),
+                    DiningChartCard(
+                      title: '去过最多',
+                      badge: 'TOP10',
+                      onDetails: () => _details(DiningBreakdown.restaurants),
+                      children: [
+                        if (stats.mostVisitedRestaurants.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                            child: EmptyStateHint('还没有去过 2 次的餐厅'),
+                          )
+                        else
+                          DiningBarChart(
+                            groups: stats.mostVisitedRestaurants
+                                .take(10)
+                                .toList(),
+                            onSelected: (group) =>
+                                _select(DiningBreakdown.restaurants, group),
+                          ),
                       ],
                     ),
                     DiningChartCard(

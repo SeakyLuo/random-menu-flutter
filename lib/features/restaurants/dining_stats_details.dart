@@ -9,6 +9,24 @@ import 'dining_statistics.dart';
 import 'dining_stats_widgets.dart';
 import 'restaurants_page.dart';
 import 'restaurant_filter.dart';
+import 'restaurant_detail_page.dart';
+
+Future<void> openDiningGroup(
+  BuildContext context,
+  DiningBreakdown kind,
+  DiningGroup group,
+  MenuCurrency currency,
+) {
+  final query = diningGroupFilter(kind, group, currency);
+  return Navigator.push<void>(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => query == null
+          ? RestaurantDetailPage(restaurantId: group.key)
+          : RestaurantsPage.filtered(query: query),
+    ),
+  );
+}
 
 class DiningStatsDetails extends StatefulWidget {
   const DiningStatsDetails({
@@ -113,29 +131,34 @@ class _DiningStatsDetailsState extends State<DiningStatsDetails>
           ),
         ),
         actions: [
-          Semantics(
-            button: true,
-            label: _showRatio
-                ? '按占比，点击切换为按${widget.kind == DiningBreakdown.cuisines ? '家数' : '次数'}'
-                : '按${widget.kind == DiningBreakdown.cuisines ? '家数' : '次数'}，点击切换为按占比',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _showRatio = !_showRatio),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 64, minHeight: 48),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: ExcludeSemantics(
-                      child: Text(
-                        _showRatio
-                            ? '按占比'
-                            : widget.kind == DiningBreakdown.cuisines
-                            ? '按数量'
-                            : '按次数',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: colors.onSurfaceVariant,
+          if (widget.kind != DiningBreakdown.restaurants)
+            Semantics(
+              button: true,
+              label: _showRatio
+                  ? '按占比，点击切换为按${widget.kind == DiningBreakdown.cuisines ? '家数' : '次数'}'
+                  : '按${widget.kind == DiningBreakdown.cuisines ? '家数' : '次数'}，点击切换为按占比',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _showRatio = !_showRatio),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 64,
+                    minHeight: 48,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Center(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          _showRatio
+                              ? '看占比'
+                              : widget.kind == DiningBreakdown.cuisines
+                              ? '看数量'
+                              : '看次数',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
@@ -143,7 +166,6 @@ class _DiningStatsDetailsState extends State<DiningStatsDetails>
                 ),
               ),
             ),
-          ),
         ],
       ),
       body: Center(
@@ -283,8 +305,16 @@ class _DiningStatsDetailsState extends State<DiningStatsDetails>
     return groups.every((group) => group.count == 0)
         ? EmptyState(
             icon: Icons.bar_chart_outlined,
-            title: amountStats ? '暂无${_currency.label}消费记录' : '暂无统计记录',
-            message: amountStats ? '可以切换币种查看其他消费。' : '添加消费记录后，这里会显示完整统计。',
+            title: switch (widget.kind) {
+              DiningBreakdown.restaurants => '还没有去过 2 次的餐厅',
+              DiningBreakdown.amounts => '暂无${_currency.label}消费记录',
+              _ => '暂无统计记录',
+            },
+            message: switch (widget.kind) {
+              DiningBreakdown.restaurants => '同一家餐厅有至少 2 条消费记录后，就会出现在这里。',
+              DiningBreakdown.amounts => '可以切换币种查看其他消费。',
+              _ => '添加消费记录后，这里会显示完整统计。',
+            },
             actionLabel: '返回统计',
             onAction: () => Navigator.pop(context),
           )
@@ -355,17 +385,11 @@ class _DiningStatsDetailsState extends State<DiningStatsDetails>
                   fraction: group.count / maximum,
                   onTap: group.count == 0
                       ? null
-                      : () => Navigator.push<void>(
+                      : () => openDiningGroup(
                           context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => RestaurantsPage.filtered(
-                              query: diningGroupFilter(
-                                widget.kind,
-                                group,
-                                _currency,
-                              ),
-                            ),
-                          ),
+                          widget.kind,
+                          group,
+                          _currency,
                         ),
                 ),
               );

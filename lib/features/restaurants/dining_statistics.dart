@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import 'restaurant_filter.dart';
 
 enum DiningBreakdown {
+  restaurants('去过最多'),
   companions('饭搭子统计'),
   cuisines('菜系统计'),
   counties('地址统计'),
@@ -94,12 +95,14 @@ class DiningStatistics {
   DiningStatistics(List<Restaurant> restaurants) {
     for (final restaurant in restaurants) {
       _prices[restaurant.id] = restaurant.averageCosts;
+      final repeatedVisits = <DiningEntry>[];
       final addresses = {
         for (final address in restaurant.addressEntries) address.id: address,
       };
       for (final visit in restaurant.records) {
         final entry = DiningEntry(restaurant, visit);
         entries.add(entry);
+        if (restaurant.records.length >= 2) repeatedVisits.add(entry);
         if (restaurant.categories.isEmpty) {
           _cuisines.putIfAbsent('', () => []).add(entry);
         } else {
@@ -123,11 +126,23 @@ class DiningStatistics {
           }
         }
       }
+      if (repeatedVisits.isNotEmpty) {
+        mostVisitedRestaurants.add(
+          DiningGroup(restaurant.id, restaurant.name, repeatedVisits),
+        );
+      }
     }
+    mostVisitedRestaurants.sort((a, b) {
+      final count = b.count.compareTo(a.count);
+      if (count != 0) return count;
+      final name = a.label.compareTo(b.label);
+      return name != 0 ? name : a.key.compareTo(b.key);
+    });
   }
 
   final entries = <DiningEntry>[];
   final alone = <DiningEntry>[];
+  final mostVisitedRestaurants = <DiningGroup>[];
   final _companions = <String, List<DiningEntry>>{};
   final _cuisines = <String, List<DiningEntry>>{};
   final _prices = <String, Map<MenuCurrency, double>>{};
@@ -183,6 +198,7 @@ class DiningStatistics {
     bool detailedTags = false,
     RestaurantRegionLevel regionLevel = RestaurantRegionLevel.county,
   }) => switch (kind) {
+    DiningBreakdown.restaurants => mostVisitedRestaurants,
     DiningBreakdown.companions => _rank(_companions),
     DiningBreakdown.cuisines => _rank({
       for (final entry in _cuisines.entries)
@@ -306,13 +322,15 @@ class DiningStatistics {
   }
 }
 
-RestaurantQuery diningGroupFilter(
+RestaurantQuery? diningGroupFilter(
   DiningBreakdown kind,
   DiningGroup group,
   MenuCurrency currency,
 ) {
   final query = RestaurantQuery();
   switch (kind) {
+    case DiningBreakdown.restaurants:
+      return null;
     case DiningBreakdown.companions:
       query.alone = group.key.isEmpty;
       query.companion = group.key;

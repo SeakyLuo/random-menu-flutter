@@ -126,7 +126,7 @@ class VisitCouponCard extends StatelessWidget {
                             Text(
                               coupon.threshold == null
                                   ? '无门槛'
-                                  : '抵扣前满 ${currency.symbol}${money(coupon.threshold!)} 可用',
+                                  : '满 ${currency.symbol}${money(coupon.threshold!)} 可用',
                               style: secondary.copyWith(fontSize: 13),
                             ),
                             const SizedBox(height: 4),
