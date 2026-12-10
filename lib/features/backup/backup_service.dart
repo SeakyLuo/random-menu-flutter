@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import '../../core/menu_store.dart';
 import '../../core/models.dart';
 import '../../core/tag_patterns.dart';
@@ -26,16 +27,16 @@ Iterable<List<String>> _imageLists(MenuData data) sync* {
 }
 
 class PreparedBackup {
-  PreparedBackup(
-    this.data,
-    this.photos, {
-    this.summary = '本应用完整备份',
-    this.sources = const {},
-  });
+  PreparedBackup._(this.data, this.photos, this.summary, this._directory);
   final String summary;
   final MenuData data;
-  final Map<String, Uint8List> photos;
-  final Map<String, Uint8List> sources;
+  final Map<String, String> photos;
+  final Directory _directory;
+  bool _restored = false;
+
+  Future<void> dispose() async {
+    if (!_restored) await _directory.delete(recursive: true);
+  }
 }
 
 class BackupService {
@@ -74,20 +75,39 @@ class BackupService {
     });
   }
 
-  static Future<PreparedBackup> read(Uint8List bytes) async {
-    final backup = await Isolate.run(() {
-      final archive = ZipDecoder().decodeBytes(
-        bytes,
+  static Future<PreparedBackup> read(File file, Directory parent) async {
+    final directory = await parent.createTemp('restore_');
+    var ready = false;
+    try {
+      final backup = await Isolate.run(() => _readFile(file, directory));
+      try {
+        await validateLegacyPatterns(backup.data.patternTagRules.keys.toList());
+      } on FormatException catch (error) {
+        throw FormatException('备份中的标签规则无法在当前设备使用：${error.message}');
+      }
+      ready = true;
+      return backup;
+    } finally {
+      if (!ready) await directory.delete(recursive: true);
+    }
+  }
+
+  static PreparedBackup _readFile(File file, Directory directory) {
+    final input = InputFileStream(file.path);
+    try {
+      final archive = ZipDecoder().decodeStream(
+        input,
         verify: true,
         throwOnError: true,
       );
       final manifest = archive.findFile('menu.json');
       if (manifest == null) {
         final legacy = parseLegacyArchive(archive);
-        return PreparedBackup(
+        return PreparedBackup._(
           legacy.data,
-          legacy.photos,
-          summary: legacy.summary,
+          _extractPhotos(legacy.photos, directory),
+          legacy.summary,
+          directory,
         );
       }
       final data = MenuData.fromJson(
@@ -105,31 +125,60 @@ class BackupService {
           !const ['system', 'light', 'dark'].contains(data.themeMode)) {
         throw const FormatException('备份内容不完整，无法恢复。');
       }
-      final photos = <String, Uint8List>{};
-      final sources = <String, Uint8List>{};
+      final photos = <String, ArchiveFile>{};
       for (final name in _imageLists(data).expand((paths) => paths).toSet()) {
         final photo = archive.findFile(name);
-        if (!name.startsWith('photos/') || photo == null || !photo.isFile) {
+        if (!name.startsWith('photos/') ||
+            photo == null ||
+            !photo.isFile ||
+            photo.isSymbolicLink) {
           throw const FormatException('备份缺少照片，无法完整恢复。');
         }
-        photos[name] = photo.content;
-        final source = archive.findFile('$name.source.json');
-        if (source != null) sources[name] = source.content;
+        photos[name] = photo;
       }
-      return PreparedBackup(
+      return PreparedBackup._(
         data,
-        photos,
-        sources: sources,
-        summary:
-            '本应用备份：${data.recipes.length} 道菜谱、${data.restaurants.length} 家餐厅、${photos.length} 张照片。',
+        _extractPhotos(photos, directory, archive: archive),
+        '本应用备份：${data.recipes.length} 道菜谱、${data.restaurants.length} 家餐厅、${photos.length} 张照片。',
+        directory,
       );
-    });
-    try {
-      await validateLegacyPatterns(backup.data.patternTagRules.keys.toList());
-    } on FormatException catch (error) {
-      throw FormatException('备份中的标签规则无法在当前设备使用：${error.message}');
+    } finally {
+      input.closeSync();
     }
-    return backup;
+  }
+
+  static Map<String, String> _extractPhotos(
+    Map<String, ArchiveFile> photos,
+    Directory directory, {
+    Archive? archive,
+  }) {
+    final paths = <String, String>{};
+    for (final photo in photos.entries) {
+      final extension = photo.key.split('/').last.split('.').last;
+      if (extension.contains('\\')) {
+        throw const FormatException('备份的照片路径格式不正确，无法完整恢复。');
+      }
+      final destination = '${directory.path}/${newId()}.$extension';
+      _extractFile(photo.value, destination);
+      final source = archive?.findFile('${photo.key}.source.json');
+      if (source != null) {
+        if (!source.isFile || source.isSymbolicLink) {
+          throw const FormatException('备份的照片来源信息无法读取。');
+        }
+        _extractFile(source, PhotoStorage.sourceFile(destination).path);
+      }
+      paths[photo.key] = destination;
+    }
+    return paths;
+  }
+
+  static void _extractFile(ArchiveFile entry, String destination) {
+    final output = OutputFileStream(destination);
+    try {
+      entry.writeContent(output);
+    } finally {
+      output.closeSync();
+    }
   }
 
   static Future<void> restore(
@@ -137,32 +186,12 @@ class BackupService {
     PreparedBackup backup, {
     void Function()? checkCurrent,
   }) async {
-    final directory = Directory('${store.directory.path}/restore_${newId()}');
-    await directory.create();
-    var committed = false;
-    try {
-      final paths = <String, String>{};
-      for (final photo in backup.photos.entries) {
-        final destination =
-            '${directory.path}/${newId()}.${photo.key.split('.').last}';
-        await File(destination).writeAsBytes(photo.value, flush: true);
-        final source = backup.sources[photo.key];
-        if (source != null) {
-          await PhotoStorage.sourceFile(
-            destination,
-          ).writeAsBytes(source, flush: true);
-        }
-        paths[photo.key] = destination;
+    for (final list in _imageLists(backup.data)) {
+      for (var i = 0; i < list.length; i++) {
+        list[i] = backup.photos[list[i]]!;
       }
-      for (final list in _imageLists(backup.data)) {
-        for (var i = 0; i < list.length; i++) {
-          list[i] = paths[list[i]]!;
-        }
-      }
-      await store.replace(backup.data, checkCurrent: checkCurrent);
-      committed = true;
-    } finally {
-      if (!committed) await directory.delete(recursive: true);
     }
+    await store.replace(backup.data, checkCurrent: checkCurrent);
+    backup._restored = true;
   }
 }

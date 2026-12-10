@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 import 'package:archive/archive.dart';
 
 /// Strict readers for the two documented Android export schemas.
@@ -71,7 +70,7 @@ class LegacyFiles {
     }
   }
   final entries = <String, ArchiveFile>{};
-  final photos = <String, Uint8List>{};
+  final photos = <String, ArchiveFile>{};
   final imageNames = <String>[];
   final imagePaths = <String>[];
   final _photoPaths = <String, String>{};
@@ -100,7 +99,7 @@ class LegacyFiles {
         throw const FormatException('备份的照片路径格式不正确，无法完整恢复。');
       }
       final destination = 'photos/${imageNames.length}_$name';
-      photos[destination] = entry.value.content;
+      photos[destination] = entry.value;
       _photoPaths[name] = destination;
       imageNames.add(name);
       imagePaths.add(destination);

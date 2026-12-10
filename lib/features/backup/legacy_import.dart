@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import '../../core/models.dart';
 import 'legacy_reader.dart';
@@ -11,7 +10,7 @@ class LegacyImportResult {
     required this.summary,
   });
   final MenuData data;
-  final Map<String, Uint8List> photos;
+  final Map<String, ArchiveFile> photos;
   final String summary;
 }
 

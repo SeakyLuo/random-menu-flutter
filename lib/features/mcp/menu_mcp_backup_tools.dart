@@ -221,52 +221,56 @@ class MenuMcpBackupTools {
     if (await _digest(file) != metadata['sha256']) {
       throw const FormatException('Backup SHA-256 mismatch');
     }
-    final backup = await BackupService.read(await file.readAsBytes());
-    if (name == 'preview_backup_import') {
-      final token = newId();
-      await _save(id, {
-        ...metadata,
-        'previewToken': token,
-        'currentVersion': _currentVersion,
-      });
-      return {
-        'complete': true,
-        'previewToken': token,
-        'summary': backup.summary,
-        'recipes': backup.data.recipes.length,
-        'restaurants': backup.data.restaurants.length,
-        'visits': backup.data.restaurants.fold<int>(
-          0,
-          (count, r) => count + r.records.length,
-        ),
-        'photos': backup.photos.length,
-        'overwriteScope': '全部菜谱、餐厅、消费记录、照片、收藏、清单、草稿、标签规则、搜索历史、设置和本次菜单',
-      };
-    }
-    if (name != 'import_backup') throw ArgumentError.value(name);
-    if (args['confirmOverwrite'] != true ||
-        metadata['previewToken'] == null ||
-        args['previewToken'] != metadata['previewToken']) {
-      throw StateError(
-        'Preview and explicit overwrite confirmation are required',
-      );
-    }
-    void checkCurrent() {
-      if (_currentVersion != metadata['currentVersion']) {
+    final backup = await BackupService.read(file, store.directory);
+    try {
+      if (name == 'preview_backup_import') {
+        final token = newId();
+        await _save(id, {
+          ...metadata,
+          'previewToken': token,
+          'currentVersion': _currentVersion,
+        });
+        return {
+          'complete': true,
+          'previewToken': token,
+          'summary': backup.summary,
+          'recipes': backup.data.recipes.length,
+          'restaurants': backup.data.restaurants.length,
+          'visits': backup.data.restaurants.fold<int>(
+            0,
+            (count, r) => count + r.records.length,
+          ),
+          'photos': backup.photos.length,
+          'overwriteScope': '全部菜谱、餐厅、消费记录、照片、收藏、清单、草稿、标签规则、搜索历史、设置和本次菜单',
+        };
+      }
+      if (name != 'import_backup') throw ArgumentError.value(name);
+      if (args['confirmOverwrite'] != true ||
+          metadata['previewToken'] == null ||
+          args['previewToken'] != metadata['previewToken']) {
         throw StateError(
-          'Current data changed after preview; preview again before restoring',
+          'Preview and explicit overwrite confirmation are required',
         );
       }
-    }
+      void checkCurrent() {
+        if (_currentVersion != metadata['currentVersion']) {
+          throw StateError(
+            'Current data changed after preview; preview again before restoring',
+          );
+        }
+      }
 
-    checkCurrent();
-    final safety = await _export();
-    await BackupService.restore(store, backup, checkCurrent: checkCurrent);
-    await _save(id, {
-      ...metadata,
-      'status': 'restored',
-      'safetyBackup': safety,
-    });
-    return {'restored': true, 'safetyBackup': safety};
+      checkCurrent();
+      final safety = await _export();
+      await BackupService.restore(store, backup, checkCurrent: checkCurrent);
+      await _save(id, {
+        ...metadata,
+        'status': 'restored',
+        'safetyBackup': safety,
+      });
+      return {'restored': true, 'safetyBackup': safety};
+    } finally {
+      await backup.dispose();
+    }
   }
 }

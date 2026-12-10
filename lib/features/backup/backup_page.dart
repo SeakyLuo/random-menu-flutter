@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../../ui/menu_icon.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -41,23 +43,23 @@ class _BackupPageState extends State<BackupPage> {
       _busy = true;
       _progress = '正在读取备份';
     });
+    PreparedBackup? backup;
     try {
       final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['zip'],
-        withData: true,
+        withData: false,
       );
       if (picked == null) return;
-      final backup = await BackupService.read(picked.files.single.bytes!);
+      backup = await BackupService.read(
+        File(picked.files.single.path!),
+        store.directory,
+      );
       if (!mounted) return;
       final confirmed = await confirmAction(
         context,
         title: '使用此备份覆盖当前数据？',
-        message:
-            '${backup.summary}\n\n'
-            '将覆盖当前菜谱、餐厅、菜品、消费记录、收藏、所有清单、草稿、标签规则、'
-            '搜索历史、随手记、设置、本次菜单和照片。\n\n'
-            '当前内容将被替换。建议先导出当前数据。',
+        message: backup.summary,
         confirmLabel: '覆盖并恢复',
       );
       if (!confirmed) return;
@@ -77,7 +79,11 @@ class _BackupPageState extends State<BackupPage> {
       debugPrint('Backup restore failed: $error\n$stack');
       if (mounted) showToast(context, '恢复失败，当前数据已保留');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      try {
+        await backup?.dispose();
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
     }
   }
 
