@@ -1,5 +1,37 @@
 import 'package:flutter/material.dart';
+import '../../core/menu_store.dart';
+import '../../core/models.dart';
 import '../../ui/widgets.dart';
+
+Future<bool> deleteRecipe(
+  BuildContext context,
+  Recipe recipe, {
+  required VoidCallback onConfirmed,
+}) async {
+  if (!await confirmAction(
+        context,
+        title: '删除“${recipe.name}”？',
+        message: '删除后无法恢复，已选菜单中的这道菜也会移除。',
+        confirmLabel: '删除菜谱',
+      ) ||
+      !context.mounted) {
+    return false;
+  }
+  final store = MenuScope.of(context);
+  onConfirmed();
+  return performAction(
+    context,
+    () => store.update(MenuWriteScope.recipe(recipe.id), (data) {
+      data.recipes.removeWhere((item) => item.id == recipe.id);
+      data.selectedMenu.removeWhere((id) => id == recipe.id);
+      if (data.recipeDraftSourceId == recipe.id) {
+        data.recipeDraft = null;
+        data.recipeDraftSourceId = null;
+      }
+    }),
+    success: '菜谱已删除',
+  );
+}
 
 Future<List<String>?> chooseMergeTags(
   BuildContext context,

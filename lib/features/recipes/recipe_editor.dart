@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../ui/tag_selection_field.dart';
 import '../../ui/menu_icon.dart';
 import 'package:flutter/material.dart';
@@ -87,6 +89,11 @@ class _RecipeEditorState extends State<_RecipeEditor> {
   late final _name = TextEditingController(
     text: widget.recipe?.name ?? widget.initialName ?? '',
   );
+  final _nameFocus = FocusNode();
+  Timer? _nameCheckTimer;
+  String? _lastCheckedName;
+  Recipe? _mergeTarget;
+  bool _confirmingDuplicate = false;
   late final _note = TextEditingController(text: widget.recipe?.note ?? '');
   late final _tags = TextEditingController(
     text: widget.recipe?.tags.join('，') ?? '',
@@ -98,6 +105,7 @@ class _RecipeEditorState extends State<_RecipeEditor> {
   bool _picking = false;
   bool _leaving = false;
   bool get _changed =>
+      _mergeTarget != null ||
       _name.text != (widget.recipe?.name ?? widget.initialName ?? '') ||
       _note.text != (widget.recipe?.note ?? '') ||
       _tags.text != (widget.recipe?.tags.join('，') ?? '') ||
@@ -107,15 +115,99 @@ class _RecipeEditorState extends State<_RecipeEditor> {
   @override
   void initState() {
     super.initState();
-    _name.addListener(_textChanged);
+    _name.addListener(_nameChanged);
+    _nameFocus.addListener(_nameFocusChanged);
     _note.addListener(_textChanged);
     _tags.addListener(_textChanged);
   }
 
   void _textChanged() => setState(() {});
 
+  void _nameChanged() {
+    _textChanged();
+    _nameCheckTimer?.cancel();
+    final name = _name.text.trim();
+    if (name == _lastCheckedName) return;
+    _lastCheckedName = null;
+    if (name.isNotEmpty && _name.value.composing.isCollapsed) {
+      _nameCheckTimer = Timer(
+        const Duration(milliseconds: 500),
+        _checkDuplicateName,
+      );
+    }
+  }
+
+  void _nameFocusChanged() {
+    if (_nameFocus.hasFocus) {
+      if (!_confirmingDuplicate) {
+        _lastCheckedName = null;
+      }
+    } else {
+      _checkDuplicateName();
+    }
+  }
+
+  Recipe? _duplicateRecipe(List<Recipe> recipes, String name) => recipes
+      .where((recipe) => recipe.id != widget.recipe?.id && recipe.name == name)
+      .firstOrNull;
+
+  void _checkDuplicateName() {
+    _nameCheckTimer?.cancel();
+    if (_saving ||
+        _picking ||
+        _confirmingDuplicate ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final name = _name.text.trim();
+    if (name.isEmpty ||
+        name == _lastCheckedName ||
+        name == _mergeTarget?.name ||
+        !_name.value.composing.isCollapsed) {
+      return;
+    }
+    _lastCheckedName = name;
+    final duplicate = _duplicateRecipe(
+      MenuScope.of(context).data.recipes,
+      name,
+    );
+    if (duplicate != null) _confirmDuplicate(duplicate);
+  }
+
+  Future<void> _confirmDuplicate(Recipe duplicate) async {
+    _confirmingDuplicate = true;
+    _lastCheckedName = duplicate.name;
+    final replacesSource = !widget.fromDraft && widget.recipe != null;
+    final confirmed = await confirmAction(
+      context,
+      title: '合并到已有的“${duplicate.name}”？',
+      message:
+          '合并后的照片、标签和备注会填入当前编辑页，可以继续修改。'
+          '${replacesSource ? '保存后，原菜谱会移除，本次菜单会自动更新。' : ''}',
+      confirmLabel: '合并菜谱',
+      destructive: false,
+    );
+    if (!mounted) return;
+    _confirmingDuplicate = false;
+    if (!confirmed) return;
+    final merged = Recipe.fromJson(duplicate.toJson());
+    mergeRecipe(merged, _snapshot());
+    setState(() {
+      _mergeTarget = duplicate;
+      _images
+        ..clear()
+        ..addAll(merged.imagePaths);
+      _favorite = merged.favorite;
+    });
+    _tags.text = merged.tags.join('，');
+    _note.text = merged.note;
+  }
+
   @override
   void dispose() {
+    _nameCheckTimer?.cancel();
+    _nameFocus.removeListener(_nameFocusChanged);
+    _nameFocus.dispose();
     _name.dispose();
     _note.dispose();
     _tags.dispose();
@@ -224,36 +316,16 @@ class _RecipeEditorState extends State<_RecipeEditor> {
   }
 
   Future<void> _delete() async {
-    final recipe = widget.recipe!;
-    if (!await confirmAction(
+    final deleted = await deleteRecipe(
       context,
-      title: '删除“${recipe.name}”？',
-      message: '删除后无法恢复，已选菜单中的这道菜也会移除。',
-      confirmLabel: '删除菜谱',
-    )) {
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _saving = true);
-    final deleted = await performAction(
-      context,
-      () => MenuScope.of(context).update(MenuWriteScope.recipe(recipe.id), (
-        data,
-      ) {
-        data.recipes.removeWhere((item) => item.id == recipe.id);
-        data.selectedMenu.removeWhere((id) => id == recipe.id);
-        if (data.recipeDraftSourceId == recipe.id) {
-          data.recipeDraft = null;
-          data.recipeDraftSourceId = null;
-        }
-      }),
-      success: '菜谱已删除',
+      widget.recipe!,
+      onConfirmed: () => setState(() => _saving = true),
     );
     if (!mounted) return;
     if (deleted) {
       setState(() => _leaving = true);
       Navigator.of(context).pop(true);
-    } else {
+    } else if (_saving) {
       setState(() => _saving = false);
     }
   }
@@ -291,59 +363,55 @@ class _RecipeEditorState extends State<_RecipeEditor> {
   }
 
   Future<void> _save() async {
+    if (_saving || _confirmingDuplicate) return;
     final name = _name.text.trim();
+    _nameCheckTimer?.cancel();
     if (name.isEmpty) {
       showToast(context, '请填写菜名');
       return;
     }
     final store = MenuScope.of(context);
-    final tags = _manualTags.toSet();
-    if (tags.isEmpty && store.data.autoTag) {
+    final mergeTarget = _mergeTarget?.name == name ? _mergeTarget : null;
+    if (mergeTarget == null) {
+      final duplicate = _duplicateRecipe(store.data.recipes, name);
+      if (duplicate != null) {
+        await _confirmDuplicate(duplicate);
+        return;
+      }
+    }
+    final tags = _manualTags;
+    if (tags.length > 10) {
+      if (mergeTarget == null) {
+        showToast(context, '每道菜最多添加10个标签');
+        return;
+      }
+      final selected = await chooseMergeTags(context, tags);
+      if (!mounted || selected == null) return;
+      _tags.text = selected.join('，');
+    }
+    if (tags.isEmpty) {
+      if (!store.data.autoTag) {
+        showToast(context, '请添加至少1个标签');
+        return;
+      }
       setState(() => _saving = true);
-      try {
-        tags.addAll(await store.data.inferRecipeTags(name));
-      } on FormatException catch (error) {
-        if (mounted) showToast(context, error.message);
-        return;
-      } catch (error, stack) {
-        debugPrint('Automatic recipe tagging failed: $error\n$stack');
-        if (mounted) showToast(context, '自动标签匹配未完成，请重试');
-        return;
-      } finally {
-        if (mounted) setState(() => _saving = false);
-      }
+      late List<String> suggestions;
+      final matched = await performAction(context, () async {
+        suggestions = await store.data.inferRecipeTags(name);
+      });
       if (!mounted) return;
-    }
-    if (tags.isEmpty || tags.length > 10) {
-      showToast(context, tags.isEmpty ? '请添加至少1个标签' : '每道菜最多添加10个标签');
+      setState(() => _saving = false);
+      if (!matched) return;
+      if (suggestions.isEmpty) {
+        showToast(context, '没有匹配到标签，请手动添加至少1个标签');
+      } else {
+        _tags.text = suggestions.join('，');
+        showToast(
+          context,
+          suggestions.length > 10 ? '已自动添加标签，请保留最多10个' : '已自动添加标签，请确认后保存',
+        );
+      }
       return;
-    }
-    final duplicates = store.data.recipes.where(
-      (r) => r.id != widget.recipe?.id && r.name == name,
-    );
-    final duplicate = duplicates.isEmpty ? null : duplicates.first;
-    List<String>? mergedTags;
-    if (duplicate != null) {
-      final replacesSource =
-          widget.recipe != null &&
-          store.data.recipes.any((r) => r.id == widget.recipe!.id);
-      if (!await confirmAction(
-        context,
-        title: '合并到已有的“$name”？',
-        message:
-            '保留已有菜谱的创建时间与封面，追加当前照片、标签和备注；任一菜谱已收藏则保留收藏。'
-            '${replacesSource ? '当前编辑的菜谱会移除，本次菜单会自动更新。' : ''}',
-        confirmLabel: '合并菜谱',
-        destructive: false,
-      )) {
-        return;
-      }
-      if (!mounted) return;
-      mergedTags = {...duplicate.tags, ...tags}.toList();
-      if (mergedTags.length > 10) {
-        mergedTags = await chooseMergeTags(context, mergedTags);
-        if (mergedTags == null || !mounted) return;
-      }
     }
     final savedId =
         widget.fromDraft &&
@@ -358,7 +426,11 @@ class _RecipeEditorState extends State<_RecipeEditor> {
       context,
       () => store.update(
         MenuWriteScope(
-          recipeIds: {_editingId, savedId, if (duplicate != null) duplicate.id},
+          recipeIds: {
+            _editingId,
+            savedId,
+            if (mergeTarget != null) mergeTarget.id,
+          },
         ),
         (draft) {
           if (widget.recipe != null && !widget.fromDraft) {
@@ -374,26 +446,34 @@ class _RecipeEditorState extends State<_RecipeEditor> {
               },
             );
           }
-          final recipe = _snapshot()..tags = tags.toList();
+          final recipe = _snapshot();
           if (widget.fromDraft &&
               draft.recipeDraftSourceId != null &&
               !draft.recipes.any((r) => r.id == draft.recipeDraftSourceId)) {
             recipe.id = savedId;
           }
-          if (duplicate != null) {
-            final target = draft.recipes.firstWhere(
-              (r) => r.id == duplicate.id,
+          if (mergeTarget != null) {
+            final index = draft.recipes.indexWhere(
+              (r) => r.id == mergeTarget.id,
             );
-            mergeRecipe(target, recipe);
-            target.tags = mergedTags!;
-            if (widget.recipe != null && widget.recipe!.id != target.id) {
-              draft.recipes.removeWhere((r) => r.id == recipe.id);
+            final target = index == -1 ? null : draft.recipes[index];
+            requireUnchangedRecord(
+              mergeTarget.toJson(),
+              target?.toJson(),
+              ignored: {'hiddenRounds'},
+            );
+            draft.recipes[index] = recipe
+              ..id = mergeTarget.id
+              ..createdAt = mergeTarget.createdAt
+              ..hiddenRounds = target!.hiddenRounds;
+            if (widget.recipe != null && _editingId != mergeTarget.id) {
+              draft.recipes.removeWhere((r) => r.id == savedId);
               draft.selectedMenu = draft.selectedMenu
-                  .map((id) => id == recipe.id ? target.id : id)
+                  .map((id) => id == savedId ? mergeTarget.id : id)
                   .toSet()
                   .toList();
             }
-            if (draft.recipeDraft?.id == recipe.id || widget.fromDraft) {
+            if (draft.recipeDraft?.id == savedId || widget.fromDraft) {
               draft.recipeDraft = null;
               draft.recipeDraftSourceId = null;
             }
@@ -413,11 +493,11 @@ class _RecipeEditorState extends State<_RecipeEditor> {
               draft.recipeDraftSourceId = null;
             }
           }
-          draft.recipeTags = {...draft.recipeTags, ...tags}.toList();
+          draft.recipeTags = {...draft.recipeTags, ...recipe.tags}.toList();
           if (widget.wantedName != null) draft.toCook.remove(widget.wantedName);
         },
       ),
-      success: '菜谱已保存',
+      success: mergeTarget == null ? '菜谱已保存' : '菜谱已合并',
     );
     if (!mounted) return;
     if (success) {
@@ -512,6 +592,7 @@ class _RecipeEditorState extends State<_RecipeEditor> {
                 const MenuFieldLabel('菜名', isRequired: true),
                 TextField(
                   controller: _name,
+                  focusNode: _nameFocus,
                   style: const TextStyle(fontSize: 15),
                   enabled: !busy,
                   textInputAction: TextInputAction.next,

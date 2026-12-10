@@ -9,6 +9,7 @@ import '../../ui/menu_icon.dart';
 import '../../ui/photo_page_indicator.dart';
 import '../../ui/menu_tag_colors.dart';
 import '../../ui/widgets.dart';
+import 'recipe_dialogs.dart';
 import 'recipe_editor.dart';
 import 'recipe_photos.dart';
 import 'recipe_tag_sheet.dart';
@@ -37,6 +38,8 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
   late String _recipeId = widget.recipeId;
   final _scroll = ScrollController();
   final _savingActions = <(String, _RecipeAction)>{};
+  bool _deleting = false;
+  Recipe? _displayedRecipe;
   int _photo = 0;
   String? _selectedPath;
   final _photos = PageController(keepPage: false);
@@ -84,6 +87,17 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
     success: '菜名已复制',
   );
 
+  Future<void> _delete(Recipe recipe) async {
+    final deleted = await deleteRecipe(
+      context,
+      recipe,
+      onConfirmed: () => setState(() => _deleting = true),
+    );
+    if (mounted && !deleted && _deleting) {
+      setState(() => _deleting = false);
+    }
+  }
+
   Future<void> _action(_RecipeAction action, Recipe recipe) async {
     final store = MenuScope.of(context);
     setState(() => _savingActions.add((recipe.id, action)));
@@ -109,23 +123,27 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final recipe = MenuScope.of(
-      context,
-    ).data.recipes.where((r) => r.id == _recipeId).firstOrNull;
-    if (recipe == null) {
-      return Scaffold(
-        appBar: AppBar(
-          title: MenuScrollTitle(controller: _scroll, child: const Text('菜谱')),
-        ),
-        body: EmptyState(
-          icon: Icons.edit_note,
-          title: '这道菜谱已移除',
-          message: '返回菜谱库，看看其他拿手菜。',
-          actionLabel: '返回菜谱库',
-          onAction: () => Navigator.pop(context),
-        ),
-      );
+    final recipeId = _recipeId;
+    final store = MenuScope.of(context);
+    final currentRecipe = store.data.recipes
+        .where((recipe) => recipe.id == recipeId)
+        .firstOrNull;
+    if (currentRecipe != null) {
+      _displayedRecipe = currentRecipe;
+    } else if (ModalRoute.isCurrentOf(context) == true) {
+      final route = ModalRoute.of(context)!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            route.isCurrent &&
+            _recipeId == recipeId &&
+            !store.data.recipes.any((recipe) => recipe.id == recipeId)) {
+          route.navigator!.pop();
+        }
+      });
     }
+    final recipe = currentRecipe ?? _displayedRecipe;
+    if (recipe == null) return const SizedBox.shrink();
+    final inactive = _deleting || currentRecipe == null;
     final scheme = Theme.of(context).colorScheme;
     final tagColors = MenuTagColors.of(context);
     return SafeArea(
@@ -154,17 +172,20 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                   ),
                   IconButton(
                     tooltip: '编辑菜谱',
-                    onPressed: () => editRecipe(context, recipe: recipe),
+                    onPressed: inactive
+                        ? null
+                        : () => editRecipe(context, recipe: recipe),
                     icon: const MenuIcon(Icons.edit_outlined, size: 23),
                   ),
                   IconButton(
                     tooltip: recipe.favorite ? '取消喜欢' : '我喜欢',
                     isSelected: recipe.favorite,
                     onPressed:
-                        _savingActions.contains((
-                          recipe.id,
-                          _RecipeAction.favorite,
-                        ))
+                        inactive ||
+                            _savingActions.contains((
+                              recipe.id,
+                              _RecipeAction.favorite,
+                            ))
                         ? null
                         : () => _action(_RecipeAction.favorite, recipe),
                     icon: MenuIcon(
@@ -178,6 +199,7 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                   MenuPopupButton<String>(
                     tooltip: '更多',
                     icon: const MenuIcon(Icons.more_horiz),
+                    enabled: !inactive,
                     onSelected: (action) {
                       if (action == 'share') {
                         Navigator.push<void>(
@@ -189,8 +211,10 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                             ),
                           ),
                         );
-                      } else {
+                      } else if (action == 'hide') {
                         _action(_RecipeAction.hide, recipe);
+                      } else {
+                        _delete(recipe);
                       }
                     },
                     itemBuilder: (_) => [
@@ -213,6 +237,15 @@ class _RecipeDetailPageState extends State<RecipeDetailPage> {
                               ? '恢复抽取（剩余${recipe.hiddenRounds}轮）'
                               : '最近3轮不出现',
                         ),
+                      ),
+                      MenuPopupItem(
+                        icon: Icons.delete_outline,
+                        value: 'delete',
+                        enabled: !_savingActions.any(
+                          (action) => action.$1 == recipe.id,
+                        ),
+                        destructive: true,
+                        child: const Text('删除菜谱'),
                       ),
                     ],
                   ),

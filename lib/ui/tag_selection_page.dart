@@ -90,7 +90,7 @@ class _TagSelectionPageState extends State<TagSelectionPage> {
           ..clear()
           ..add(tag);
       });
-    } else if (remaining.length == widget.limit) {
+    } else if (remaining.length >= widget.limit) {
       showToast(context, '最多添加${widget.limit}个${widget.label}');
     } else {
       setState(() {
@@ -103,7 +103,7 @@ class _TagSelectionPageState extends State<TagSelectionPage> {
   }
 
   Future<void> _create() async {
-    if (widget.limit > 1 && _selected.length == widget.limit) {
+    if (widget.limit > 1 && _selected.length >= widget.limit) {
       showToast(context, '最多添加${widget.limit}个${widget.label}');
       return;
     }
