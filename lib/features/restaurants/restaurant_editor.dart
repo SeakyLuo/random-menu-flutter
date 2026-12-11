@@ -383,6 +383,8 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
       onCurrencyChanged: (value) => edited.currency = value,
       restaurantId: saved ? draftId : null,
       suggestionRestaurantId: widget.restaurant?.id,
+      visitDate: visit.date,
+      visitId: visit.id,
       onSave: !saved
           ? null
           : (dish, currency) => _saveRecordDish(visit, index, dish, currency),
@@ -629,7 +631,9 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
                     selected: categories,
                     limit: 10,
                     allowCreate: true,
-                    choices: restaurantCategoryNames(
+                    keepSuggestionOrder: true,
+                    showSuggestionsWhenEmpty: true,
+                    choices: restaurantCategorySuggestions(
                       MenuScope.of(context).data,
                     ),
                     busy: busy,

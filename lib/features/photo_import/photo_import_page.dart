@@ -306,7 +306,11 @@ class _PhotoImportPageState extends State<PhotoImportPage> {
                   limit: 10,
                   allowCreate: true,
                   busy: busy,
-                  choices: restaurantCategoryNames(MenuScope.of(context).data),
+                  keepSuggestionOrder: true,
+                  showSuggestionsWhenEmpty: true,
+                  choices: restaurantCategorySuggestions(
+                    MenuScope.of(context).data,
+                  ),
                   onChanged: (value) => setState(() => categories = value),
                   onPendingChanged: (pending) =>
                       setState(() => _hasPendingCategory = pending),

@@ -20,6 +20,7 @@ class EditorPhotoFields extends StatelessWidget {
     this.showCover = true,
     this.heroTagForIndex,
     this.onPickFromVisit,
+    this.onPickFromVisitHistory,
   });
   final List<String> paths;
   final bool busy;
@@ -32,17 +33,23 @@ class EditorPhotoFields extends StatelessWidget {
   final bool showCover;
   final Object Function(int)? heroTagForIndex;
   final Future<void> Function()? onPickFromVisit;
+  final Future<void> Function()? onPickFromVisitHistory;
 
   Future<void> _choose(BuildContext context) async {
     final source = await choosePhotoSource(
       context,
       hasVisitPhotos: onPickFromVisit != null,
+      hasVisitHistoryPhotos: onPickFromVisitHistory != null,
     );
     if (!context.mounted || source == null) return;
-    if (source == PhotoSource.visit) {
-      await onPickFromVisit!();
-    } else {
-      onPick(source == PhotoSource.camera);
+    switch (source) {
+      case PhotoSource.visit:
+        await onPickFromVisit!();
+      case PhotoSource.visitHistory:
+        await onPickFromVisitHistory!();
+      case PhotoSource.camera:
+      case PhotoSource.album:
+        onPick(source == PhotoSource.camera);
     }
   }
 

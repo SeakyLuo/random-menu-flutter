@@ -16,6 +16,8 @@ class TagSelectionField extends StatelessWidget {
     this.limit = 10,
     this.allowCreate = true,
     this.hierarchical = false,
+    this.keepSuggestionOrder = false,
+    this.showSuggestionsWhenEmpty = false,
     this.trailing,
     this.icon,
   });
@@ -27,6 +29,7 @@ class TagSelectionField extends StatelessWidget {
   final int limit;
   final bool allowCreate;
   final bool hierarchical;
+  final bool keepSuggestionOrder, showSuggestionsWhenEmpty;
   final Widget? trailing;
   final IconData? icon;
 
@@ -56,6 +59,8 @@ class TagSelectionField extends StatelessWidget {
           label: label,
           limit: limit,
           allowCreate: allowCreate,
+          keepSuggestionOrder: keepSuggestionOrder,
+          showSuggestionsWhenEmpty: showSuggestionsWhenEmpty,
           busy: busy,
           trailing: trailing,
           icon: icon,

@@ -101,16 +101,18 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
   }
 
   List<HistoricalDish> get historyDishes => historicalDishes(
-    widget.draftOnly
-        ? widget.restaurant
-        : MenuScope.of(context).data.restaurants.firstWhere(
-            (restaurant) => restaurant.id == widget.restaurant.id,
-          ),
-    date,
-    widget.visit?.id,
+    previousVisits(
+      widget.draftOnly
+          ? widget.restaurant
+          : MenuScope.of(context).data.restaurants.firstWhere(
+              (restaurant) => restaurant.id == widget.restaurant.id,
+            ),
+      date,
+      widget.visit?.id,
+    ),
   );
 
-  Future<void> addHistoricalDish() async {
+  Future<void> addHistoricalDish({String? packageId}) async {
     final selected = await selectHistoricalDish(
       context,
       dishes: historyDishes,
@@ -118,13 +120,18 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
       currency: currency,
     );
     if (selected == null || !mounted) return;
+    final dish = selected.dish;
     final needsPrice =
-        selected.dish.packageId != null || selected.visit.currency != currency;
+        dish.packageId != null || selected.visit.currency != currency;
     await addItem(
       initial: VisitDish(
         dishId: newId(),
-        name: selected.dish.name,
-        price: needsPrice ? 0 : selected.dish.price,
+        name: dish.name,
+        packageId: packageId,
+        price: needsPrice ? 0 : dish.price,
+        quantity: dish.quantity,
+        note: dish.note,
+        imagePaths: [...selected.paths],
       ),
       requirePrice: needsPrice,
     );
@@ -146,6 +153,8 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
       onCurrencyChanged: (value) => selectedCurrency = value,
       restaurantId: widget.draftOnly ? null : widget.restaurant.id,
       suggestionRestaurantId: widget.restaurant.id,
+      visitDate: date,
+      visitId: widget.visit?.id,
       onSave: _independentFoods
           ? (item, selected) => _changeFoods(
               nextItems: [...items, item],
@@ -176,6 +185,8 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
       onCurrencyChanged: (value) => selectedCurrency = value,
       restaurantId: widget.draftOnly ? null : widget.restaurant.id,
       suggestionRestaurantId: widget.restaurant.id,
+      visitDate: date,
+      visitId: widget.visit?.id,
       onSave: _independentFoods
           ? (item, selected) {
               final changed = [...items];
@@ -291,6 +302,33 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
     await _changeFoods(nextItems: changed, nextPackages: packages);
   }
 
+  Future<void> moveItemToGroup(
+    VisitDish dish,
+    String? packageId,
+    int to,
+  ) async {
+    if (busy || !items.contains(dish)) return;
+    if (packageId != null &&
+        !packages.any((package) => package.id == packageId)) {
+      return;
+    }
+    final changed = [...items]..remove(dish);
+    final positions = [
+      for (final (index, item) in changed.indexed)
+        if (item.packageId == packageId) index,
+    ];
+    final position = to < positions.length
+        ? positions[to]
+        : positions.isEmpty
+        ? changed.length
+        : positions.last + 1;
+    changed.insert(
+      position,
+      VisitDish.fromJson(dish.toJson())..packageId = packageId,
+    );
+    await _changeFoods(nextItems: changed, nextPackages: packages);
+  }
+
   Future<void> mergeItems(VisitDish source, VisitDish target) async {
     if (busy || !items.contains(source) || !items.contains(target)) return;
     bool hasDetails(VisitDish dish) =>
@@ -354,6 +392,8 @@ extension _RestaurantVisitEditorFoods on _RestaurantVisitEditorState {
       merged,
       merging: true,
       suggestionRestaurantId: widget.restaurant.id,
+      visitDate: date,
+      visitId: widget.visit?.id,
       currency: currency,
       packages: packages,
       onSave: (dish, _) => saveMerge(dish),

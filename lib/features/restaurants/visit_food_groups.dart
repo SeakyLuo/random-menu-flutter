@@ -19,11 +19,13 @@ class VisitFoodGroups extends StatefulWidget {
     required this.onEdit,
     required this.onRemove,
     required this.onReorder,
+    required this.onMove,
     required this.onMerge,
     required this.onEditPackage,
     required this.onRemovePackage,
     required this.onAdd,
-    required this.onQuickAdd,
+    required this.onHistory,
+    required this.onPhotos,
   });
 
   final List<VisitDish> items;
@@ -32,17 +34,21 @@ class VisitFoodGroups extends StatefulWidget {
   final ValueChanged<VisitDish> onEdit;
   final ValueChanged<VisitDish> onRemove;
   final void Function(String?, int, int) onReorder;
+  final void Function(VisitDish, String?, int) onMove;
   final void Function(VisitDish source, VisitDish target) onMerge;
   final ValueChanged<VisitPackage> onEditPackage;
   final ValueChanged<VisitPackage> onRemovePackage;
   final ValueChanged<String?> onAdd;
-  final ValueChanged<String?> onQuickAdd;
+  final ValueChanged<String?>? onHistory;
+  final ValueChanged<String?> onPhotos;
 
   @override
   State<VisitFoodGroups> createState() => _VisitFoodGroupsState();
 }
 
-enum _FoodDrop { before, after, merge }
+enum _FoodDrop { before, after, merge, intoGroup }
+
+typedef _Drop = ({String? packageId, VisitDish? target, _FoodDrop action});
 
 class _VisitFoodGroupsState extends State<VisitFoodGroups> {
   late final _scroller = EdgeDraggingAutoScroller(
@@ -52,13 +58,21 @@ class _VisitFoodGroupsState extends State<VisitFoodGroups> {
   );
   VisitDish? _dragging;
   Rect _feedbackRect = Rect.zero;
-  ({VisitDish target, _FoodDrop action})? _drop;
-  ({VisitDish target, _FoodDrop action})? _acceptedDrop;
+  Offset _dragAnchor = Offset.zero;
+  _Drop? _drop;
+  _Drop? _acceptedDrop;
   final _rowKeys = Map<VisitDish, GlobalKey>.identity();
+  final _headerKeys = <String?, GlobalKey>{};
 
   @override
   void didUpdateWidget(covariant VisitFoodGroups oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.packages, widget.packages)) {
+      final packageIds = {for (final package in widget.packages) package.id};
+      _headerKeys.removeWhere(
+        (id, _) => id != null && !packageIds.contains(id),
+      );
+    }
     if (identical(oldWidget.items, widget.items)) return;
     final current = Set<VisitDish>.identity()..addAll(widget.items);
     _rowKeys.removeWhere((dish, _) => !current.contains(dish));
@@ -77,34 +91,50 @@ class _VisitFoodGroupsState extends State<VisitFoodGroups> {
     setState(() {
       _dragging = dish;
       _feedbackRect = box.localToGlobal(Offset.zero) & box.size;
+      _dragAnchor = pointer - _feedbackRect.topLeft;
     });
-    return pointer - _feedbackRect.topLeft;
+    return _dragAnchor;
   }
 
-  ({VisitDish target, _FoodDrop action})? _findDrop(
-    VisitDish source,
-    Rect proxy,
-  ) {
+  Rect? _bounds(GlobalKey? key) {
+    final box = key?.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  _Drop? _findDrop(VisitDish source, Rect proxy) {
+    final pointer = proxy.topLeft + _dragAnchor;
+    for (final entry in _headerKeys.entries) {
+      if (entry.key != source.packageId &&
+          (_bounds(entry.value)?.contains(pointer) ?? false)) {
+        return (
+          packageId: entry.key,
+          target: null,
+          action: _FoodDrop.intoGroup,
+        );
+      }
+    }
     final center = proxy.center;
     for (final target in widget.items) {
-      if (identical(target, source) || target.packageId != source.packageId) {
-        continue;
-      }
-      final box =
-          _rowKeys[target]?.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.attached || !box.hasSize) continue;
-      final bounds = box.localToGlobal(Offset.zero) & box.size;
-      if (!bounds.contains(center)) continue;
+      if (identical(target, source)) continue;
+      final bounds = _bounds(_rowKeys[target]);
+      if (bounds == null || !bounds.contains(center)) continue;
       final overlap = proxy.intersect(bounds).height;
       final nearCenter =
           (center.dy - bounds.center.dy).abs() < bounds.height * .28;
-      if (source.isDish &&
+      if (source.packageId == target.packageId &&
+          source.isDish &&
           target.isDish &&
           nearCenter &&
           overlap >= math.min(proxy.height, bounds.height) * .7) {
-        return (target: target, action: _FoodDrop.merge);
+        return (
+          packageId: target.packageId,
+          target: target,
+          action: _FoodDrop.merge,
+        );
       }
       return (
+        packageId: target.packageId,
         target: target,
         action: center.dy < bounds.center.dy
             ? _FoodDrop.before
@@ -148,24 +178,56 @@ class _VisitFoodGroupsState extends State<VisitFoodGroups> {
     });
   }
 
-  void _applyDrop(
-    VisitDish source,
-    ({VisitDish target, _FoodDrop action}) drop,
-  ) {
-    final (:target, :action) = drop;
+  void _applyDrop(VisitDish source, _Drop drop) {
+    final (:packageId, :target, :action) = drop;
+    if (!widget.items.contains(source)) return;
     final group = widget.items
-        .where((dish) => dish.packageId == source.packageId)
+        .where((dish) => dish.packageId == packageId)
         .toList();
-    final from = group.indexOf(source);
-    final targetIndex = group.indexOf(target);
-    if (from < 0 || targetIndex < 0) return;
+    final targetIndex = target == null ? group.length : group.indexOf(target);
+    if (targetIndex < 0) return;
     if (action == _FoodDrop.merge) {
-      widget.onMerge(source, target);
+      widget.onMerge(source, target!);
       return;
     }
     final insertion = targetIndex + (action == _FoodDrop.after ? 1 : 0);
+    if (source.packageId != packageId) {
+      widget.onMove(source, packageId, insertion);
+      return;
+    }
+    final from = group.indexOf(source);
     final to = insertion > from ? insertion - 1 : insertion;
     if (from != to) widget.onReorder(source.packageId, from, to);
+  }
+
+  void _accept(DragTargetDetails<VisitDish> details) {
+    _acceptedDrop = _findDrop(
+      details.data,
+      details.offset & _feedbackRect.size,
+    );
+  }
+
+  Widget _groupHeader(String? packageId, Widget child) {
+    final active =
+        _drop?.action == _FoodDrop.intoGroup && _drop?.packageId == packageId;
+    return DragTarget<VisitDish>(
+      onWillAcceptWithDetails: (details) => identical(details.data, _dragging),
+      onAcceptWithDetails: _accept,
+      builder: (context, candidates, rejected) => DecoratedBox(
+        key: _headerKeys.putIfAbsent(packageId, GlobalKey.new),
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: active
+              ? Border.all(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 2,
+                )
+              : null,
+        ),
+        child: child,
+      ),
+    );
   }
 
   Widget rows(List<VisitDish> dishes, VisitPackage? package) {
@@ -220,11 +282,8 @@ class _VisitFoodGroupsState extends State<VisitFoodGroups> {
             },
             child: DragTarget<VisitDish>(
               onWillAcceptWithDetails: (details) =>
-                  details.data.packageId == dish.packageId,
-              onAcceptWithDetails: (details) => _acceptedDrop = _findDrop(
-                details.data,
-                details.offset & _feedbackRect.size,
-              ),
+                  identical(details.data, _dragging),
+              onAcceptWithDetails: _accept,
               builder: (context, candidates, rejected) => Stack(
                 key: _rowKeys.putIfAbsent(dish, GlobalKey.new),
                 clipBehavior: Clip.none,
@@ -301,36 +360,52 @@ class _VisitFoodGroupsState extends State<VisitFoodGroups> {
       (grouped[dish.packageId] ??= []).add(dish);
     }
     final singles = grouped[null] ?? [];
+    final onHistory = widget.onHistory;
     return SliverMainAxisGroup(
       slivers: [
         for (final package in widget.packages) ...[
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 4),
-              child: _PackageHeader(
-                package: package,
-                currency: widget.currency,
-                count: grouped[package.id]?.length ?? 0,
-                onEdit: () => widget.onEditPackage(package),
-                onRemove: () => widget.onRemovePackage(package),
-                onAdd: () => widget.onAdd(package.id),
-                onQuickAdd: () => widget.onQuickAdd(package.id),
+              child: _groupHeader(
+                package.id,
+                _PackageHeader(
+                  package: package,
+                  currency: widget.currency,
+                  count: grouped[package.id]?.length ?? 0,
+                  onEdit: () => widget.onEditPackage(package),
+                  onRemove: () => widget.onRemovePackage(package),
+                  addMenu: VisitAddFoodMenu(
+                    compact: true,
+                    inPackage: true,
+                    onAdd: () => widget.onAdd(package.id),
+                    onHistory: onHistory == null
+                        ? null
+                        : () => onHistory(package.id),
+                    onPhotos: () => widget.onPhotos(package.id),
+                  ),
+                ),
               ),
             ),
           ),
           rows(grouped[package.id] ?? [], package),
         ],
-        if (widget.packages.isNotEmpty && singles.isNotEmpty)
+        if (widget.packages.isNotEmpty)
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: MenuFieldLabel(
-                '单点 · ${singles.length} 道',
-                minHeight: 44,
-                bottomSpacing: 0,
-                trailing: _AddFoodButton(
-                  onAdd: () => widget.onAdd(null),
-                  onQuickAdd: () => widget.onQuickAdd(null),
+              child: _groupHeader(
+                null,
+                MenuFieldLabel(
+                  '单点 · ${singles.length} 道',
+                  minHeight: 44,
+                  bottomSpacing: 0,
+                  trailing: VisitAddFoodMenu(
+                    compact: true,
+                    onAdd: () => widget.onAdd(null),
+                    onHistory: onHistory == null ? null : () => onHistory(null),
+                    onPhotos: () => widget.onPhotos(null),
+                  ),
                 ),
               ),
             ),
@@ -380,14 +455,14 @@ class _PackageHeader extends StatelessWidget {
     required this.count,
     required this.onEdit,
     required this.onRemove,
-    required this.onAdd,
-    required this.onQuickAdd,
+    required this.addMenu,
   });
 
   final VisitPackage package;
   final MenuCurrency currency;
   final int count;
-  final VoidCallback onEdit, onRemove, onAdd, onQuickAdd;
+  final VoidCallback onEdit, onRemove;
+  final Widget addMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -469,7 +544,7 @@ class _PackageHeader extends StatelessWidget {
                       ),
                     ),
                   ),
-                  _AddFoodButton(onAdd: onAdd, onQuickAdd: onQuickAdd),
+                  addMenu,
                 ],
               ),
             ],
@@ -480,25 +555,75 @@ class _PackageHeader extends StatelessWidget {
   }
 }
 
-class _AddFoodButton extends StatelessWidget {
-  const _AddFoodButton({required this.onAdd, required this.onQuickAdd});
-  final VoidCallback onAdd, onQuickAdd;
+class VisitAddFoodMenu extends StatelessWidget {
+  const VisitAddFoodMenu({
+    super.key,
+    required this.onAdd,
+    required this.onPhotos,
+    this.onHistory,
+    this.onAddPackage,
+    this.onSharedPhoto,
+    this.compact = false,
+    this.inPackage = false,
+  });
+
+  final VoidCallback onAdd, onPhotos;
+  final VoidCallback? onHistory, onAddPackage, onSharedPhoto;
+  final bool compact, inPackage;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: '添加菜品，长按从照片快速添加',
-    triggerMode: TooltipTriggerMode.manual,
-    child: TextButton.icon(
-      onPressed: onAdd,
-      onLongPress: onQuickAdd,
-      style: TextButton.styleFrom(
-        minimumSize: const Size(0, 32),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) => MenuPopupButton<VoidCallback>(
+    tooltip: compact ? '添加菜品' : '添加消费明细',
+    buttonBuilder: (open) => compact
+        ? TextButton.icon(
+            onPressed: open,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            icon: const MenuIcon(Icons.add, size: 15),
+            label: const Text('菜品'),
+          )
+        : IconButton(
+            tooltip: '添加消费明细',
+            onPressed: open,
+            icon: const MenuIcon(Icons.add, size: 20),
+          ),
+    onSelected: (action) => action(),
+    itemBuilder: (_) => [
+      MenuPopupItem(
+        value: onAdd,
+        icon: Icons.add,
+        child: Text(inPackage ? '添加菜品' : '添加单点'),
       ),
-      icon: const MenuIcon(Icons.add, size: 15),
-      label: const Text('菜品'),
-    ),
+      MenuPopupItem(
+        value: onPhotos,
+        icon: Icons.image_outlined,
+        child: const Text('从图片添加'),
+      ),
+      if (onHistory case final action?)
+        MenuPopupItem(
+          value: action,
+          icon: Icons.history,
+          child: const Text('从历史添加'),
+        ),
+      if (onAddPackage case final action?)
+        MenuPopupItem(
+          value: action,
+          icon: Icons.receipt_long_outlined,
+          child: const Text('添加套餐'),
+        ),
+      if (onSharedPhoto case final action?)
+        MenuPopupItem(
+          value: action,
+          icon: Icons.collections_outlined,
+          child: const Text('多道菜共用照片'),
+        ),
+    ],
   );
 }

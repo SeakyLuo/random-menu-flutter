@@ -4,6 +4,7 @@ import '../../ui/menu_currency_picker.dart';
 import '../../ui/menu_icon.dart';
 import '../../ui/menu_field_label.dart';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
 import '../../core/record_conflicts.dart';
@@ -11,6 +12,7 @@ import '../../core/models.dart';
 import '../../ui/widgets.dart';
 import '../../ui/library_widgets.dart';
 import 'restaurant_address_editor.dart';
+import 'restaurant_address_sheet.dart';
 import 'restaurant_companion_field.dart';
 import 'restaurant_images.dart';
 import 'visit_dish_editor.dart';
@@ -19,7 +21,6 @@ import 'visit_history_dishes.dart';
 import 'visit_coupon_fields.dart';
 import 'visit_package_fields.dart';
 import 'visit_food_groups.dart';
-import '../../ui/menu_popup.dart';
 import 'restaurant_record_draft.dart';
 import '../media/media_actions.dart' show LocalPhoto, choosePhotos;
 import '../photo_import/import_models.dart';
@@ -52,9 +53,8 @@ class _RestaurantVisitEditorState extends State<RestaurantVisitEditor> {
   late final total = TextEditingController(
     text: widget.visit == null ? '0' : money(widget.visit!.totalCost),
   );
-  late final companions = TextEditingController(
-    text: widget.visit?.companions.join('，') ?? '',
-  );
+  final companions = TextEditingController();
+  late List<String> selectedCompanions = [...?widget.visit?.companions];
   late final note = TextEditingController(text: widget.visit?.note ?? '');
   late final Visit? _savedVisit = widget.visit == null
       ? null
@@ -103,7 +103,7 @@ class _RestaurantVisitEditorState extends State<RestaurantVisitEditor> {
       date != initialDate ||
       total.text !=
           (_savedVisit == null ? '0' : money(_savedVisit.totalCost)) ||
-      companions.text != (_savedVisit?.companions.join('，') ?? '') ||
+      !listEquals(people, _savedVisit?.companions ?? const <String>[]) ||
       note.text != (_savedVisit?.note ?? '') ||
       autoCost != (_savedVisit?.autoCost ?? true) ||
       isTakeaway != (_savedVisit?.isTakeaway ?? false) ||
@@ -137,22 +137,51 @@ class _RestaurantVisitEditorState extends State<RestaurantVisitEditor> {
                     .map((a) => a.toJson())
                     .toList(),
               ));
-  List<String> get people => companions.text
-      .split(RegExp('[,，\n]'))
-      .map((v) => v.trim())
-      .where((v) => v.isNotEmpty)
-      .toList();
+  static final _companionSeparator = RegExp('[,，\n]');
+
+  List<String> _companionNames(Iterable<String> input) =>
+      input.map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+
+  List<String> get people => [
+    ...selectedCompanions,
+    ..._companionNames(
+      companions.text.split(_companionSeparator),
+    ).toSet().difference(selectedCompanions.toSet()),
+  ];
   double get subtotal => visitSubtotal(items, packages);
   VisitBill get bill => VisitBill(subtotal, coupons);
   @override
   void initState() {
     super.initState();
-    for (final controller in [total, companions, note]) {
+    companions.addListener(_companionsChanged);
+    for (final controller in [total, note]) {
       controller.addListener(changed);
     }
   }
 
   void changed() => setState(() {});
+
+  void _companionsChanged() {
+    final value = companions.value;
+    if (value.isComposingRangeValid && !value.composing.isCollapsed) return;
+    final parts = value.text.split(_companionSeparator);
+    if (parts.length == 1) {
+      changed();
+      return;
+    }
+    final pending = parts.removeLast();
+    _commitCompanions(parts, pending);
+  }
+
+  void _commitCompanions(Iterable<String> names, String pending) {
+    final seen = selectedCompanions.toSet();
+    selectedCompanions.addAll(_companionNames(names).where(seen.add));
+    companions.value = TextEditingValue(
+      text: pending,
+      selection: TextSelection.collapsed(offset: pending.length),
+    );
+  }
+
   @override
   void dispose() {
     dismissDishUndo?.call();
@@ -246,48 +275,18 @@ class _RestaurantVisitEditorState extends State<RestaurantVisitEditor> {
       await addAddress();
       return;
     }
-    final selected = await showMenuBottomSheet<RestaurantAddress>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * .6,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                child: Text(
-                  '选择本次用餐分店',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  children: [
-                    for (final entry in entries)
-                      ListTile(
-                        title: Text(entry.fullAddress),
-                        trailing: entry.id == addressId
-                            ? const MenuIcon(Icons.check)
-                            : null,
-                        onTap: () => Navigator.pop(context, entry),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final selectedIndex = await showRestaurantAddressSheet(
+      context,
+      title: '选择本次用餐分店',
+      addresses: entries.map((entry) => entry.fullAddress).toList(),
+      selectedIndex: entries.indexWhere((entry) => entry.id == addressId),
     );
-    if (selected != null && mounted) {
-      setState(() {
-        addressId = selected.id;
-        address = selected.fullAddress;
-      });
-    }
+    if (selectedIndex == null || !mounted) return;
+    final selected = entries[selectedIndex];
+    setState(() {
+      addressId = selected.id;
+      address = selected.fullAddress;
+    });
   }
 
   void recalculate() {

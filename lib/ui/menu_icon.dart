@@ -55,6 +55,7 @@ enum _Glyph {
   plus,
   minus,
   photo,
+  photoStack,
   brokenPhoto,
   back,
   next,
@@ -138,6 +139,7 @@ _Glyph _glyphFor(IconData icon) => switch (icon) {
   Icons.photo_library_outlined ||
   Icons.image_outlined ||
   Icons.photo_library => _Glyph.photo,
+  Icons.collections_outlined => _Glyph.photoStack,
   Icons.broken_image_outlined => _Glyph.brokenPhoto,
   Icons.arrow_back || Icons.arrow_back_rounded => _Glyph.back,
   Icons.chevron_right ||
@@ -427,6 +429,24 @@ class _MenuIconPainter extends CustomPainter {
             ..lineTo(21, 17),
         );
         if (glyph == _Glyph.brokenPhoto) line(3, 3, 21, 21);
+      case _Glyph.photoStack:
+        path(
+          Path()
+            ..moveTo(17, 3)
+            ..lineTo(5, 3)
+            ..quadraticBezierTo(3, 3, 3, 5)
+            ..lineTo(3, 17),
+        );
+        box(7, 7, 14, 14, 2.5);
+        canvas.drawCircle(const Offset(11, 11), 1.25, pen);
+        path(
+          Path()
+            ..moveTo(7, 18)
+            ..lineTo(13, 14)
+            ..lineTo(16, 17)
+            ..lineTo(18, 15)
+            ..lineTo(21, 18),
+        );
       case _Glyph.back:
         path(
           Path()

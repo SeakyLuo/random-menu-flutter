@@ -22,6 +22,34 @@ List<String> restaurantCategoryNames(MenuData data) => {
     ...tagPathPrefixes(tag),
 }.toList()..sort();
 
+List<String> restaurantCategorySuggestions(MenuData data) {
+  final lastMeal = <String, DateTime>{};
+  for (final restaurant in data.restaurants) {
+    DateTime? latest;
+    for (final visit in restaurant.records) {
+      if (latest == null || visit.date.isAfter(latest)) latest = visit.date;
+    }
+    if (latest == null) continue;
+    for (final category in restaurant.categories.expand(tagPathPrefixes)) {
+      final previous = lastMeal[category];
+      if (previous == null || latest.isAfter(previous)) {
+        lastMeal[category] = latest;
+      }
+    }
+  }
+  return restaurantCategoryNames(data)..sort((a, b) {
+    final first = lastMeal[a];
+    final second = lastMeal[b];
+    if (first != null && second != null) {
+      final order = second.compareTo(first);
+      if (order != 0) return order;
+    } else if (first != null || second != null) {
+      return first != null ? -1 : 1;
+    }
+    return a.compareTo(b);
+  });
+}
+
 class RestaurantCategoriesPage extends StatefulWidget {
   const RestaurantCategoriesPage({super.key});
   @override

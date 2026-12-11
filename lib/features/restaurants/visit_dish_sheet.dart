@@ -124,6 +124,8 @@ class _VisitDishSheetState extends State<_VisitDishSheet> {
         currency: visit.currency,
         visitPhotos: visitPhotos,
         restaurantId: widget.restaurantId,
+        visitDate: visit.date,
+        visitId: visit.id,
         onSave: (edited, currency) => performAction(context, () async {
           edited.imagePaths = await Future.wait(
             edited.imagePaths.map(

@@ -282,16 +282,6 @@ class VisitDetailPage extends StatelessWidget {
                   ),
                 ),
               ],
-              if (visit.packages.isNotEmpty) ...[
-                const SectionTitle('本次套餐'),
-                for (final package in visit.packages)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      '${package.name} · 套餐总价 ${visit.currency.symbol}${money(package.totalPrice)}',
-                    ),
-                  ),
-              ],
               if (visit.items.isNotEmpty) ...[
                 _VisitSectionTitle('消费明细', count: '${visit.items.length} 条'),
                 if (visit.items.every((dish) => dish.imagePaths.isEmpty))

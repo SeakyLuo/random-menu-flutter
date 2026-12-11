@@ -11,6 +11,8 @@ import '../../ui/menu_suggestion_input.dart';
 import 'restaurant_images.dart';
 import 'restaurant_food_summary.dart';
 import 'restaurant_dish_cover_menu.dart';
+import 'visit_history_dishes.dart';
+import 'visit_photo_picker.dart';
 
 Future<VisitDish?> editVisitDish(
   BuildContext context,
@@ -23,6 +25,8 @@ Future<VisitDish?> editVisitDish(
   List<String> visitPhotos = const [],
   String? restaurantId,
   String? suggestionRestaurantId,
+  required DateTime visitDate,
+  String? visitId,
   Future<bool> Function(VisitDish item, MenuCurrency currency)? onSave,
 }) {
   final historyId = suggestionRestaurantId ?? restaurantId;
@@ -31,12 +35,15 @@ Future<VisitDish?> editVisitDish(
       : MenuScope.of(context).data.restaurants
             .where((restaurant) => restaurant.id == historyId)
             .firstOrNull;
-  final visits = [...?restaurant?.records]
-    ..sort((a, b) => b.date.compareTo(a.date));
-  final names = {
+  final visits = restaurant == null
+      ? const <Visit>[]
+      : previousVisits(restaurant, visitDate, visitId);
+  final history = {
+    for (final entry in historicalDishes(visits)) entry.dish.name: entry,
+  };
+  final visitHistoryPhotos = {
     for (final visit in visits)
-      for (final dish in visit.items)
-        if (dish.isDish && dish.name.isNotEmpty) dish.name,
+      ...visitPhotoPaths(visit.items, visit.imagePaths),
   }.toList();
   return Navigator.push<VisitDish>(
     context,
@@ -49,8 +56,9 @@ Future<VisitDish?> editVisitDish(
         requirePrice: requirePrice,
         packages: packages,
         visitPhotos: visitPhotos,
+        visitHistoryPhotos: visitHistoryPhotos,
         restaurantId: restaurantId,
-        suggestedNames: names,
+        history: history,
         onSave: onSave,
       ),
     ),
@@ -66,19 +74,21 @@ class _VisitDishEditor extends StatefulWidget {
     this.requirePrice = false,
     required this.packages,
     required this.visitPhotos,
+    required this.visitHistoryPhotos,
     required this.restaurantId,
-    required this.suggestedNames,
+    required this.history,
     this.onSave,
   });
   final bool requirePrice;
   final List<VisitPackage> packages;
   final List<String> visitPhotos;
+  final List<String> visitHistoryPhotos;
   final VisitDish item;
   final bool merging;
   final MenuCurrency currency;
   final ValueChanged<MenuCurrency>? onCurrencyChanged;
   final String? restaurantId;
-  final List<String> suggestedNames;
+  final Map<String, HistoricalDish> history;
   final Future<bool> Function(VisitDish item, MenuCurrency currency)? onSave;
   @override
   State<_VisitDishEditor> createState() => _VisitDishEditorState();
@@ -117,6 +127,37 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
   }
 
   void changed() => setState(() {});
+
+  Future<void> _selectHistoricalName(String selected) async {
+    final entry = widget.history[selected]!;
+    final dish = entry.dish;
+    final copyPrice =
+        packageId == null &&
+        dish.packageId == null &&
+        entry.visit.currency == currency;
+    final fields = [
+      if (copyPrice) '单价',
+      '数量',
+      if (dish.note.isNotEmpty) '备注',
+      if (entry.paths.isNotEmpty) '照片',
+    ].join('、');
+    final copy = await confirmAction(
+      context,
+      title: '带入历史菜品数据？',
+      message: '将「$selected」的历史$fields带入本次点单。',
+      cancelLabel: '仅用菜名',
+      confirmLabel: '带入数据',
+      destructive: false,
+    );
+    if (!copy || !mounted) return;
+    if (copyPrice) price.text = money(dish.price);
+    quantity.text = '${dish.quantity}';
+    if (dish.note.isNotEmpty) note.text = dish.note;
+    if (entry.paths.isNotEmpty) {
+      setState(() => images = {...images, ...entry.paths}.toList());
+    }
+  }
+
   @override
   void dispose() {
     for (final c in [name, price, quantity, note]) {
@@ -309,10 +350,11 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
                             ),
                           ),
                   ),
-                  if (isDish && widget.suggestedNames.isNotEmpty)
+                  if (isDish && widget.history.isNotEmpty)
                     MenuSuggestionInput(
                       controller: name,
-                      choices: widget.suggestedNames,
+                      choices: widget.history.keys.toList(),
+                      onSelected: widget.merging ? null : _selectHistoricalName,
                       hintText: '可不填，之后再补充',
                       decoration: const InputDecoration(hintText: '可不填，之后再补充'),
                       adaptToAvailableSpace: true,
@@ -329,6 +371,7 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
                   RestaurantImages(
                     paths: images,
                     visitPhotos: widget.visitPhotos,
+                    visitHistoryPhotos: widget.visitHistoryPhotos,
                     cover: true,
                     editorStyle: true,
                     onBusyChanged: (value) => setState(() => picking = value),
@@ -397,19 +440,6 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
                         ),
                       ),
                     ),
-                    if (packageId != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          '已包含在套餐总价中，份数不重复计费',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
                     const SizedBox(height: 24),
                   ],
                   if (packageId == null) ...[

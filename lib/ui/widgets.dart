@@ -308,6 +308,7 @@ Future<bool> confirmAction(
   BuildContext context, {
   required String title,
   required String message,
+  String cancelLabel = '取消',
   String confirmLabel = '删除',
   bool destructive = true,
 }) async =>
@@ -320,7 +321,7 @@ Future<bool> confirmAction(
           children: [
             Expanded(
               child: MenuDialogButton(
-                label: '取消',
+                label: cancelLabel,
                 role: MenuDialogRole.secondary,
                 onPressed: () => Navigator.pop(context, false),
               ),

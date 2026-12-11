@@ -20,6 +20,8 @@ class MenuSuggestionInput extends StatefulWidget {
     this.commaSeparated = false,
     this.adaptToAvailableSpace = false,
     this.selectOnSubmit = true,
+    this.suggestionLimit = 6,
+    this.inlineLeading,
   });
   final TextEditingController controller;
   final List<String> choices;
@@ -35,6 +37,8 @@ class MenuSuggestionInput extends StatefulWidget {
   final bool commaSeparated;
   final bool adaptToAvailableSpace;
   final bool selectOnSubmit;
+  final int suggestionLimit;
+  final List<Widget>? inlineLeading;
 
   @override
   State<MenuSuggestionInput> createState() => _MenuSuggestionInputState();
@@ -186,7 +190,7 @@ class _MenuSuggestionInputState extends State<MenuSuggestionInput>
                 name.toLowerCase().contains(query),
           ),
         ]
-        .take(6)
+        .take(widget.suggestionLimit)
         .map(
           (name) => _MenuSuggestionOption(
             label: name,
@@ -252,25 +256,61 @@ class _MenuSuggestionInputState extends State<MenuSuggestionInput>
       ),
       child: ValueListenableBuilder<TextEditingValue>(
         valueListenable: widget.controller,
-        builder: (context, value, _) => _field(value, () {}),
+        builder: (context, value, _) {
+          final leading = widget.inlineLeading;
+          if (leading == null) return _field(value, () {});
+          return TextFieldTapRegion(
+            child: ListenableBuilder(
+              listenable: _focus,
+              builder: (context, _) => InputDecorator(
+                key: _fieldKey,
+                isFocused: _focus.hasFocus,
+                isEmpty: leading.isEmpty && value.text.isEmpty,
+                decoration: const InputDecoration(
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                ),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ...leading,
+                    SizedBox(
+                      key: const ValueKey('inlineInput'),
+                      width: leading.isEmpty ? double.infinity : 88,
+                      child: _field(value, () {}, inline: true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     ),
   );
 
-  Widget _field(TextEditingValue value, VoidCallback submit) {
+  Widget _field(
+    TextEditingValue value,
+    VoidCallback submit, {
+    bool inline = false,
+  }) {
     final query = _query(value).toLowerCase();
     final noMatches =
         query.isNotEmpty &&
         !widget.choices.any((choice) => choice.toLowerCase().contains(query));
     return TextField(
-      key: _fieldKey,
+      key: inline ? null : _fieldKey,
       controller: widget.controller,
       focusNode: _focus,
       autofocus: widget.autofocus,
       onTapOutside: (_) => _focus.unfocus(),
       style: widget.style ?? const TextStyle(fontSize: 15),
       minLines: 1,
-      maxLines: widget.maxLines ?? (widget.commaSeparated ? 3 : 1),
+      maxLines: widget.maxLines ?? (widget.commaSeparated && !inline ? 3 : 1),
       textInputAction: widget.onSelected == null
           ? TextInputAction.next
           : TextInputAction.done,
@@ -280,19 +320,25 @@ class _MenuSuggestionInputState extends State<MenuSuggestionInput>
               if (widget.onSelected == null) _focus.nextFocus();
             }
           : null,
-      decoration:
-          widget.decoration ??
-          InputDecoration(
-            hintText: widget.hintText,
-            helperText: noMatches ? widget.emptyMessage : null,
-            suffixIcon: value.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: '清空输入',
-                    onPressed: widget.controller.clear,
-                    icon: const MenuIcon(Icons.close, size: 18),
-                  ),
-          ),
+      decoration: inline
+          ? InputDecoration.collapsed(
+              hintText: widget.inlineLeading!.isEmpty
+                  ? widget.hintText
+                  : '继续输入',
+              filled: false,
+            )
+          : widget.decoration ??
+                InputDecoration(
+                  hintText: widget.hintText,
+                  helperText: noMatches ? widget.emptyMessage : null,
+                  suffixIcon: value.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '清空输入',
+                          onPressed: widget.controller.clear,
+                          icon: const MenuIcon(Icons.close, size: 18),
+                        ),
+                ),
     );
   }
 

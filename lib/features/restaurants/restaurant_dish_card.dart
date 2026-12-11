@@ -17,6 +17,7 @@ class RestaurantDishCard extends StatelessWidget {
     this.quantity = 1,
     this.package,
     this.showPhotoPlaceholder = true,
+    this.semanticLabel,
   });
 
   final String name;
@@ -27,14 +28,16 @@ class RestaurantDishCard extends StatelessWidget {
   final int quantity;
   final VisitPackage? package;
   final bool showPhotoPlaceholder;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: '查看$name详情',
+      enabled: onTap != null,
+      label: semanticLabel ?? '查看$name详情',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

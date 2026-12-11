@@ -7,7 +7,7 @@ import 'restaurant_gallery_data.dart';
 import 'restaurant_price.dart';
 import 'restaurant_filter.dart';
 import 'restaurants_page.dart';
-import '../../ui/menu_bottom_sheet.dart';
+import 'restaurant_address_sheet.dart';
 
 class RestaurantDetailInfo extends StatefulWidget {
   const RestaurantDetailInfo({
@@ -32,61 +32,6 @@ class _RestaurantDetailInfoState extends State<RestaurantDetailInfo> {
       ),
     ),
   );
-  Future<void> _showAddresses(List<String> addresses) =>
-      showMenuBottomSheet<void>(
-        context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        builder: (sheetContext) => SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  '分店地址',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(sheetContext).height * .6,
-                  ),
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    itemCount: addresses.length,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        children: [
-                          MenuIcon(
-                            Icons.place_outlined,
-                            size: 18,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              addresses[index],
-                              style: const TextStyle(fontSize: 14, height: 1.5),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final restaurant = widget.restaurant;
@@ -165,7 +110,11 @@ class _RestaurantDetailInfoState extends State<RestaurantDetailInfo> {
                   button: true,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => _showAddresses(addresses.keys.toList()),
+                    onTap: () => showRestaurantAddressSheet(
+                      context,
+                      title: '分店地址',
+                      addresses: addresses.keys.toList(),
+                    ),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 32),
                       child: Row(

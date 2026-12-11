@@ -11,6 +11,7 @@ Future<({String? path})?> showVisitPhotoPicker(
   BuildContext context,
   List<String> paths, {
   bool allowAlbum = false,
+  String title = '选择照片',
 }) => showMenuBottomSheet<({String? path})>(
   context: context,
   useSafeArea: true,
@@ -23,7 +24,7 @@ Future<({String? path})?> showVisitPhotoPicker(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const MenuSheetHeader('选择照片'),
+        MenuSheetHeader(title),
         const SizedBox(height: 8),
         Flexible(
           child: GridView.builder(
@@ -37,7 +38,7 @@ Future<({String? path})?> showVisitPhotoPicker(
             itemCount: paths.length,
             itemBuilder: (context, index) => Semantics(
               button: true,
-              label: '使用本次照片 ${index + 1}',
+              label: '选择照片 ${index + 1}',
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: () => Navigator.pop(context, (path: paths[index])),

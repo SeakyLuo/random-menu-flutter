@@ -1,7 +1,5 @@
 part of 'restaurant_visit_editor.dart';
 
-enum _VisitFoodAction { single, package, sharedPhoto, history }
-
 extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
   Widget _selectionField(
     BuildContext context, {
@@ -39,13 +37,27 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
 
   Widget _buildEditor(BuildContext context) {
     final canSharePhoto = items.where((item) => item.isDish).skip(1).isNotEmpty;
-    final allPeople =
-        MenuScope.of(context).data.restaurants
-            .expand((r) => r.records)
-            .expand((r) => r.companions)
-            .toSet()
-            .toList()
-          ..sort();
+    final canAddHistory = historyDishes.isNotEmpty;
+    final lastMealByCompanion = <String, DateTime>{};
+    final visits = MenuScope.of(
+      context,
+    ).data.restaurants.expand((restaurant) => restaurant.records);
+    for (final visit in visits) {
+      for (final companion in visit.companions) {
+        lastMealByCompanion.update(
+          companion,
+          (lastMeal) => visit.date.isAfter(lastMeal) ? visit.date : lastMeal,
+          ifAbsent: () => visit.date,
+        );
+      }
+    }
+    final allPeople = lastMealByCompanion.keys.toList()
+      ..sort((a, b) {
+        final recency = lastMealByCompanion[b]!.compareTo(
+          lastMealByCompanion[a]!,
+        );
+        return recency == 0 ? a.compareTo(b) : recency;
+      });
     return PopScope(
       canPop: leaving || (!dirty && !busy),
       onPopInvokedWithResult: (didPop, _) {
@@ -150,6 +162,12 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
                             RestaurantCompanionField(
                               controller: companions,
                               choices: allPeople,
+                              selected: selectedCompanions,
+                              onSelected: (name) =>
+                                  _commitCompanions([name], ''),
+                              onRemove: (index) => updateForm(
+                                () => selectedCompanions.removeAt(index),
+                              ),
                             ),
                             const SizedBox(height: 16),
                             MenuFieldLabel(
@@ -293,55 +311,16 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
                               '消费明细 · ${items.length}',
                               minHeight: 44,
                               bottomSpacing: 4,
-                              trailing: MenuPopupButton<_VisitFoodAction>(
-                                tooltip: '添加消费明细',
-                                buttonBuilder: (open) => Tooltip(
-                                  message: '添加菜品，长按从照片快速添加',
-                                  triggerMode: TooltipTriggerMode.manual,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(22),
-                                    onTap: open,
-                                    onLongPress: () => addPhotoItems(),
-                                    child: const SizedBox.square(
-                                      dimension: 44,
-                                      child: Center(
-                                        child: MenuIcon(Icons.add, size: 20),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                onSelected: (action) => switch (action) {
-                                  _VisitFoodAction.single => addItem(),
-                                  _VisitFoodAction.history =>
-                                    addHistoricalDish(),
-                                  _VisitFoodAction.package => editPackage(),
-                                  _VisitFoodAction.sharedPhoto =>
-                                    addSharedPhoto(),
-                                },
-                                itemBuilder: (_) => [
-                                  const MenuPopupItem(
-                                    value: _VisitFoodAction.single,
-                                    icon: Icons.add,
-                                    child: Text('添加单点'),
-                                  ),
-                                  const MenuPopupItem(
-                                    value: _VisitFoodAction.package,
-                                    icon: Icons.receipt_long_outlined,
-                                    child: Text('添加套餐'),
-                                  ),
-                                  if (historyDishes.isNotEmpty)
-                                    const MenuPopupItem(
-                                      value: _VisitFoodAction.history,
-                                      icon: Icons.history,
-                                      child: Text('从历史消费添加'),
-                                    ),
-                                  if (canSharePhoto)
-                                    const MenuPopupItem(
-                                      value: _VisitFoodAction.sharedPhoto,
-                                      icon: Icons.add_photo_alternate_outlined,
-                                      child: Text('多道菜共用照片'),
-                                    ),
-                                ],
+                              trailing: VisitAddFoodMenu(
+                                onAdd: () => addItem(),
+                                onHistory: canAddHistory
+                                    ? () => addHistoricalDish()
+                                    : null,
+                                onPhotos: () => addPhotoItems(),
+                                onAddPackage: () => editPackage(),
+                                onSharedPhoto: canSharePhoto
+                                    ? addSharedPhoto
+                                    : null,
                               ),
                             ),
                             if (items.isEmpty && packages.isEmpty)
@@ -355,11 +334,16 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
                           onEdit: (dish) => editItem(items.indexOf(dish)),
                           onRemove: removeItem,
                           onReorder: moveGroupItem,
+                          onMove: moveItemToGroup,
                           onMerge: mergeItems,
                           onEditPackage: editPackage,
                           onRemovePackage: removePackage,
                           onAdd: (packageId) => addItem(packageId: packageId),
-                          onQuickAdd: (packageId) =>
+                          onHistory: canAddHistory
+                              ? (packageId) =>
+                                    addHistoricalDish(packageId: packageId)
+                              : null,
+                          onPhotos: (packageId) =>
                               addPhotoItems(packageId: packageId),
                         ),
                       ],

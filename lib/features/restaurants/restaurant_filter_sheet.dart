@@ -145,7 +145,9 @@ class _RestaurantFilterSheetState extends State<RestaurantFilterSheet> {
   @override
   Widget build(BuildContext context) {
     final restaurants = MenuScope.of(context).data.restaurants;
-    final categories = restaurantCategoryNames(MenuScope.of(context).data);
+    final categories = restaurantCategorySuggestions(
+      MenuScope.of(context).data,
+    );
     List<String> unique(Iterable<String> values) =>
         values.where((value) => value.isNotEmpty).toSet().toList()..sort();
     final people = [
@@ -296,6 +298,8 @@ class _RestaurantFilterSheetState extends State<RestaurantFilterSheet> {
                       icon: Icons.restaurant_outlined,
                       selected: query.categories,
                       hierarchical: true,
+                      keepSuggestionOrder: true,
+                      showSuggestionsWhenEmpty: true,
                       choices: categories,
                       allowCreate: false,
                       onChanged: (value) => setState(() {

@@ -19,6 +19,7 @@ class RestaurantImages extends StatefulWidget {
     this.label = '照片',
     this.headerTrailing,
     this.visitPhotos = const [],
+    this.visitHistoryPhotos = const [],
   });
   final List<String> paths;
   final ValueChanged<List<String>>? onChanged;
@@ -28,6 +29,7 @@ class RestaurantImages extends StatefulWidget {
   final String label;
   final Widget? headerTrailing;
   final List<String> visitPhotos;
+  final List<String> visitHistoryPhotos;
   @override
   State<RestaurantImages> createState() => _RestaurantImagesState();
 }
@@ -50,9 +52,16 @@ class _RestaurantImagesState extends State<RestaurantImages> {
     if (mounted) setBusy(false);
   }
 
-  Future<void> pickFromVisit() async {
-    final paths = widget.visitPhotos.toSet().difference(widget.paths.toSet());
-    final selection = await showVisitPhotoPicker(context, paths.toList());
+  Future<void> pickFromVisit(
+    List<String> source, {
+    required String title,
+  }) async {
+    final paths = source.toSet().difference(widget.paths.toSet());
+    final selection = await showVisitPhotoPicker(
+      context,
+      paths.toList(),
+      title: title,
+    );
     if (!mounted || selection == null) return;
     widget.onChanged!([...widget.paths, selection.path!]);
   }
@@ -105,7 +114,13 @@ class _RestaurantImagesState extends State<RestaurantImages> {
           onPick: pick,
           onPickFromVisit:
               widget.visitPhotos.any((path) => !widget.paths.contains(path))
-              ? pickFromVisit
+              ? () => pickFromVisit(widget.visitPhotos, title: '选择照片')
+              : null,
+          onPickFromVisitHistory:
+              widget.visitHistoryPhotos.any(
+                (path) => !widget.paths.contains(path),
+              )
+              ? () => pickFromVisit(widget.visitHistoryPhotos, title: '历史消费照片')
               : null,
           onAction: edit,
           onReorder: reorder,

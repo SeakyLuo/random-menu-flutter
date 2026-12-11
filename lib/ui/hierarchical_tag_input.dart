@@ -19,6 +19,8 @@ class HierarchicalTagInput extends StatefulWidget {
     this.trailing,
     this.icon,
     this.onPendingChanged,
+    this.keepSuggestionOrder = false,
+    this.showSuggestionsWhenEmpty = false,
   });
 
   final List<String> selected, choices;
@@ -29,6 +31,7 @@ class HierarchicalTagInput extends StatefulWidget {
   final Widget? trailing;
   final IconData? icon;
   final ValueChanged<bool>? onPendingChanged;
+  final bool keepSuggestionOrder, showSuggestionsWhenEmpty;
 
   @override
   HierarchicalTagInputState createState() => HierarchicalTagInputState();
@@ -39,6 +42,8 @@ class HierarchicalTagInputState extends State<HierarchicalTagInput>
   final _text = TextEditingController();
   final _focus = FocusNode();
   final _fieldKey = GlobalKey();
+  final _layerLink = LayerLink();
+  final _emptySuggestions = OverlayPortalController();
   var _direction = OptionsViewOpenDirection.down;
   double _availableHeight = 240;
   bool _hasPendingInput = false;
@@ -60,8 +65,39 @@ class HierarchicalTagInputState extends State<HierarchicalTagInput>
     final hasPendingInput = _text.text.trim().isNotEmpty;
     if (hasPendingInput == _hasPendingInput) return;
     _hasPendingInput = hasPendingInput;
+    if (widget.showSuggestionsWhenEmpty) _updatePosition();
     updateKeepAlive();
     widget.onPendingChanged?.call(hasPendingInput);
+  }
+
+  Iterable<String> get _unselected =>
+      widget.choices.where((tag) => !widget.selected.contains(tag));
+
+  @override
+  void didUpdateWidget(covariant HierarchicalTagInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.showSuggestionsWhenEmpty &&
+        _focus.hasFocus &&
+        !_hasPendingInput) {
+      _scheduleEmptySuggestions();
+    }
+  }
+
+  void _scheduleEmptySuggestions() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateEmptySuggestions();
+    });
+  }
+
+  void _updateEmptySuggestions() {
+    final show =
+        widget.showSuggestionsWhenEmpty &&
+        !widget.busy &&
+        _focus.hasFocus &&
+        !_hasPendingInput &&
+        _unselected.isNotEmpty;
+    if (show && !_emptySuggestions.isShowing) _emptySuggestions.show();
+    if (!show && _emptySuggestions.isShowing) _emptySuggestions.hide();
   }
 
   @override
@@ -70,6 +106,7 @@ class HierarchicalTagInputState extends State<HierarchicalTagInput>
   void _updatePosition() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _updateEmptySuggestions();
       if (!_focus.hasFocus) {
         setState(() {});
         return;
@@ -165,141 +202,174 @@ class HierarchicalTagInputState extends State<HierarchicalTagInput>
           bottomSpacing: 6,
         ),
         LayoutBuilder(
-          builder: (context, constraints) => RawAutocomplete<String>(
-            textEditingController: _text,
-            focusNode: _focus,
-            optionsViewOpenDirection: _direction,
-            displayStringForOption: tagPathLabel,
-            optionsBuilder: (value) {
-              final query = value.text.trim().toLowerCase();
-              if (query.isEmpty || widget.busy) return const [];
-              final matches = _choices
-                  .where(
-                    (tag) =>
-                        !widget.selected.contains(tag) &&
-                        tag.toLowerCase().contains(query),
-                  )
-                  .toList();
-              matches.sort((a, b) {
-                final aExact = tagPathLabel(a).toLowerCase() == query;
-                final bExact = tagPathLabel(b).toLowerCase() == query;
-                return aExact == bExact
-                    ? a.compareTo(b)
-                    : aExact
-                    ? -1
-                    : 1;
-              });
-              return matches;
-            },
-            onSelected: _add,
-            fieldViewBuilder: (context, controller, focus, submit) =>
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: controller,
-                  builder: (context, value, _) => InputDecorator(
-                    key: _fieldKey,
-                    isFocused: focus.hasFocus,
-                    isEmpty: widget.selected.isEmpty && value.text.isEmpty,
-                    decoration: InputDecoration(
-                      enabled: !widget.busy,
-                      contentPadding: const EdgeInsets.all(10),
-                    ),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        for (final tag in widget.selected)
-                          MenuTag(
-                            tagPathLabel(tag),
-                            selected: true,
-                            removable: true,
-                            onRemove: widget.busy
-                                ? null
-                                : () {
-                                    widget.onChanged(
-                                      widget.selected
-                                          .where((item) => item != tag)
-                                          .toList(),
-                                    );
-                                    _updatePosition();
-                                  },
-                          ),
-                        SizedBox(
-                          width: math.min(constraints.maxWidth - 20, 180),
-                          child: TextField(
-                            controller: controller,
-                            focusNode: focus,
-                            enabled: !widget.busy,
-                            style: const TextStyle(fontSize: 15),
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) => commitPending(keepFocus: true),
-                            onEditingComplete: () {},
-                            onTapOutside: (_) => focus.unfocus(),
-                            decoration: InputDecoration(
-                              hintText: widget.selected.isEmpty
-                                  ? '输入${widget.label}'
-                                  : '继续输入',
-                              isDense: true,
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              disabledBorder: InputBorder.none,
-                              filled: false,
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 6,
+          builder: (context, constraints) {
+            final field = RawAutocomplete<String>(
+              textEditingController: _text,
+              focusNode: _focus,
+              optionsViewOpenDirection: _direction,
+              displayStringForOption: tagPathLabel,
+              optionsBuilder: (value) {
+                final query = value.text.trim().toLowerCase();
+                if (query.isEmpty || widget.busy) return const [];
+                final matches = _choices
+                    .where(
+                      (tag) =>
+                          !widget.selected.contains(tag) &&
+                          tag.toLowerCase().contains(query),
+                    )
+                    .toList();
+                if (!widget.keepSuggestionOrder) matches.sort();
+                bool exact(String tag) =>
+                    tagPathLabel(tag).toLowerCase() == query;
+                return [
+                  ...matches.where(exact),
+                  ...matches.where((tag) => !exact(tag)),
+                ];
+              },
+              onSelected: _add,
+              fieldViewBuilder: (context, controller, focus, submit) =>
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: controller,
+                    builder: (context, value, _) => InputDecorator(
+                      key: _fieldKey,
+                      isFocused: focus.hasFocus,
+                      isEmpty: widget.selected.isEmpty && value.text.isEmpty,
+                      decoration: InputDecoration(
+                        enabled: !widget.busy,
+                        contentPadding: const EdgeInsets.all(10),
+                      ),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          for (final tag in widget.selected)
+                            MenuTag(
+                              tagPathLabel(tag),
+                              selected: true,
+                              removable: true,
+                              onRemove: widget.busy
+                                  ? null
+                                  : () {
+                                      widget.onChanged(
+                                        widget.selected
+                                            .where((item) => item != tag)
+                                            .toList(),
+                                      );
+                                      _updatePosition();
+                                    },
+                            ),
+                          SizedBox(
+                            width: math.min(constraints.maxWidth - 20, 180),
+                            child: TextField(
+                              controller: controller,
+                              focusNode: focus,
+                              enabled: !widget.busy,
+                              style: const TextStyle(fontSize: 15),
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) =>
+                                  commitPending(keepFocus: true),
+                              onEditingComplete: () {},
+                              onTapOutside: (_) => focus.unfocus(),
+                              decoration: InputDecoration(
+                                hintText: widget.selected.isEmpty
+                                    ? '输入${widget.label}'
+                                    : '继续输入',
+                                isDense: true,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                filled: false,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            optionsViewBuilder: (context, select, options) => Align(
-              alignment: _direction == OptionsViewOpenDirection.up
-                  ? Alignment.bottomLeft
-                  : Alignment.topLeft,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: TextFieldTapRegion(
-                  child: GlassSurface(
-                    radius: 12,
-                    blurSigma: 24,
-                    tintOpacity: .85,
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: SizedBox(
-                        width: constraints.maxWidth,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxHeight: _availableHeight,
-                          ),
-                          child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            shrinkWrap: true,
-                            itemCount: options.length,
-                            itemBuilder: (context, index) {
-                              final tag = options.elementAt(index);
-                              return ListTile(
-                                dense: true,
-                                textColor: Theme.of(
-                                  context,
-                                ).colorScheme.onSurface,
-                                title: Text(tagPathLabel(tag)),
-                                onTap: () => select(tag),
-                              );
-                            },
-                          ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
+              optionsViewBuilder: (context, select, options) => Align(
+                alignment: _direction == OptionsViewOpenDirection.up
+                    ? Alignment.bottomLeft
+                    : Alignment.topLeft,
+                child: _optionsPanel(
+                  constraints.maxWidth,
+                  options.toList(),
+                  select,
                 ),
               ),
-            ),
-          ),
+            );
+            if (!widget.showSuggestionsWhenEmpty) return field;
+            final up = _direction == OptionsViewOpenDirection.up;
+            return CompositedTransformTarget(
+              link: _layerLink,
+              child: OverlayPortal(
+                controller: _emptySuggestions,
+                overlayChildBuilder: (_) => Positioned(
+                  left: 0,
+                  top: 0,
+                  width: constraints.maxWidth,
+                  child: CompositedTransformFollower(
+                    link: _layerLink,
+                    showWhenUnlinked: false,
+                    targetAnchor: up ? Alignment.topLeft : Alignment.bottomLeft,
+                    followerAnchor: up
+                        ? Alignment.bottomLeft
+                        : Alignment.topLeft,
+                    child: _optionsPanel(
+                      constraints.maxWidth,
+                      _unselected.toList(),
+                      _add,
+                    ),
+                  ),
+                ),
+                child: field,
+              ),
+            );
+          },
         ),
       ],
     );
   }
+
+  Widget _optionsPanel(
+    double width,
+    List<String> options,
+    ValueChanged<String> select,
+  ) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: TextFieldTapRegion(
+      child: GlassSurface(
+        radius: 12,
+        blurSigma: 24,
+        tintOpacity: .85,
+        child: Material(
+          type: MaterialType.transparency,
+          child: SizedBox(
+            width: width,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: _availableHeight),
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, index) {
+                  final tag = options[index];
+                  return ListTile(
+                    dense: true,
+                    textColor: Theme.of(context).colorScheme.onSurface,
+                    title: Text(tagPathLabel(tag)),
+                    onTap: () => select(tag),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }

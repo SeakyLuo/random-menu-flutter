@@ -11,14 +11,17 @@ class PhotoEditResult {
 typedef PhotoEditCallback =
     Future<PhotoEditResult> Function(String path, String action);
 
-enum PhotoSource { album, camera, visit }
+enum PhotoSource { album, camera, visit, visitHistory }
 
 Future<PhotoSource?> choosePhotoSource(
   BuildContext context, {
   bool hasVisitPhotos = false,
+  bool hasVisitHistoryPhotos = false,
 }) async {
   final canTakePhoto = Platform.isAndroid || Platform.isIOS;
-  if (!canTakePhoto && !hasVisitPhotos) return PhotoSource.album;
+  if (!canTakePhoto && !hasVisitPhotos && !hasVisitHistoryPhotos) {
+    return PhotoSource.album;
+  }
   return showMenuActionSheet<PhotoSource>(
     context: context,
     title: '添加照片',
@@ -39,6 +42,12 @@ Future<PhotoSource?> choosePhotoSource(
           icon: Icons.photo_library_outlined,
           label: '从本次消费记录中选择',
           onTap: () => Navigator.pop(context, PhotoSource.visit),
+        ),
+      if (hasVisitHistoryPhotos)
+        MenuSheetAction(
+          icon: Icons.history,
+          label: '从历史消费记录中选择',
+          onTap: () => Navigator.pop(context, PhotoSource.visitHistory),
         ),
     ],
   );
