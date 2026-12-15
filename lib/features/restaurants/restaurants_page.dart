@@ -271,7 +271,7 @@ class RestaurantsPageState extends State<RestaurantsPage> {
             ),
             sliver: RestaurantCoverBatch(
               child: SliverRestaurantGrid(
-                mainAxisSpacing: 10,
+                mainAxisSpacing: 18,
                 itemCount: results.length,
                 itemBuilder: (_, index) => RestaurantCard(
                   key: ValueKey(results[index].id),

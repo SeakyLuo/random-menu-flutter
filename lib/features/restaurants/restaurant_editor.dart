@@ -35,14 +35,17 @@ Future<void> addRestaurantRecordsFromPhotos(
       if (paths.isEmpty) return;
       final selections = paths.toSet();
       try {
-        final draft = await buildRestaurantFromPhotos(paths);
+        final current = store.data.restaurants.firstWhere(
+          (entry) => entry.id == restaurant.id,
+        );
+        final draft = await buildRestaurantFromPhotos(
+          paths,
+          existingAddresses: current.addressEntries,
+        );
         if (!context.mounted) return;
         if (draft.missingDates) {
           showToast(context, '部分照片没有拍摄时间，请核对消费日期');
         }
-        final current = store.data.restaurants.firstWhere(
-          (entry) => entry.id == restaurant.id,
-        );
         if (draft.records.length == 1) {
           await editImportedRestaurantVisit(
             context,
@@ -293,7 +296,10 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
       final paths = await MenuScope.of(context).photos.pick(readLocation: true);
       if (paths.isEmpty) return;
       widget.onPhotosSelected(paths);
-      final draft = await buildRestaurantFromPhotos(paths);
+      final draft = await buildRestaurantFromPhotos(
+        paths,
+        existingAddresses: addresses,
+      );
       if (!mounted) return;
       setState(() => _appendPhotoRecords(draft.addresses, draft.records));
       if (draft.missingDates) {

@@ -14,6 +14,40 @@ class RestaurantDistance {
       : '${(meters / 1000).toStringAsFixed(1)}公里';
 }
 
+const restaurantAddressDriftMeters = 500;
+
+RestaurantAddress? matchRestaurantAddress(
+  Iterable<RestaurantAddress> addresses, {
+  String? fullAddress,
+  GeoPoint? location,
+}) {
+  final whitespace = RegExp(r'\s+');
+  final normalized = fullAddress?.replaceAll(whitespace, '');
+  if (normalized != null && normalized.isNotEmpty) {
+    for (final address in addresses) {
+      if (address.fullAddress.replaceAll(whitespace, '') == normalized) {
+        return address;
+      }
+    }
+  }
+  if (location == null) return null;
+  RestaurantAddress? match;
+  for (final address in addresses) {
+    final point = address.location;
+    if (point == null) continue;
+    final meters = Geolocator.distanceBetween(
+      location.latitude,
+      location.longitude,
+      point.latitude,
+      point.longitude,
+    );
+    if (meters > restaurantAddressDriftMeters) continue;
+    if (match != null) return null;
+    match = address;
+  }
+  return match;
+}
+
 RestaurantDistance? nearestRestaurantAddress(
   Iterable<RestaurantAddress> addresses,
   GeoPoint origin,

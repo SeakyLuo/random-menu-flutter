@@ -13,6 +13,7 @@ import '../../ui/widgets.dart';
 import '../../ui/library_widgets.dart';
 import 'restaurant_address_editor.dart';
 import 'restaurant_address_sheet.dart';
+import 'restaurant_distance.dart';
 import 'restaurant_companion_field.dart';
 import 'restaurant_images.dart';
 import 'visit_dish_editor.dart';
@@ -236,8 +237,17 @@ class _RestaurantVisitEditorState extends State<RestaurantVisitEditor> {
     final store = MenuScope.of(context);
     final entry = await editRestaurantAddress(context);
     if (entry == null || !mounted) return;
-    if (availableAddresses.any((a) => a.fullAddress == entry.fullAddress)) {
-      showToast(context, '这个地址已经添加过了，请直接选择');
+    final existing = matchRestaurantAddress(
+      availableAddresses,
+      fullAddress: entry.fullAddress,
+      location: entry.location,
+    );
+    if (existing != null) {
+      setState(() {
+        addressId = existing.id;
+        address = existing.fullAddress;
+      });
+      showToast(context, '已选用已有分店');
       return;
     }
     if (widget.draftOnly) {

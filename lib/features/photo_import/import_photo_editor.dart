@@ -4,10 +4,12 @@ import '../../ui/menu_currency_picker.dart';
 import '../../ui/menu_icon.dart';
 import 'package:flutter/material.dart';
 import '../../core/models.dart';
+import '../../core/geo_point.dart';
 import '../../core/photo_location.dart';
 import '../../ui/widgets.dart';
 import '../media/media_actions.dart';
 import '../restaurants/restaurant_address_fields.dart';
+import '../restaurants/restaurant_distance.dart';
 import 'import_models.dart';
 
 class ImportPhotoEdit {
@@ -164,14 +166,30 @@ class _ImportPhotoEditorState extends State<ImportPhotoEditor> {
   }
 
   Future<void> identify() async {
+    final location = GeoPoint(
+      latitude: photo.latitude!,
+      longitude: photo.longitude!,
+    );
     setState(() => busy = true);
     RestaurantAddress? suggestion;
     final success = await performAction(context, () async {
-      suggestion = await resolvePhotoAddress(photo.latitude!, photo.longitude!);
+      suggestion = await resolvePhotoAddress(
+        location.latitude,
+        location.longitude,
+      );
     });
     if (!mounted) return;
     setState(() => busy = false);
     if (!success) return;
+    final existing = matchRestaurantAddress(
+      addresses,
+      fullAddress: suggestion?.fullAddress,
+      location: location,
+    );
+    if (existing != null) {
+      setState(() => photo.addressId = existing.id);
+      return;
+    }
     if (suggestion == null) {
       showToast(context, '未能识别地点，请手动填写地址');
       return;

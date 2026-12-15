@@ -29,7 +29,7 @@ class RestaurantPhotoDeck extends StatefulWidget {
 
 class _RestaurantPhotoDeckState extends State<RestaurantPhotoDeck>
     with SingleTickerProviderStateMixin {
-  static const _angle = 2 * math.pi / 180;
+  static const _angle = 2.5 * math.pi / 180;
   static const _ratio = 1.65;
   late final AnimationController _motion;
   double _progress = 0;

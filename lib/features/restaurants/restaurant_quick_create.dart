@@ -1,8 +1,10 @@
 import 'package:geolocator/geolocator.dart';
 
 import '../../core/models.dart';
+import '../../core/geo_point.dart';
 import '../../core/photo_location.dart';
 import '../photo_import/import_models.dart';
+import 'restaurant_distance.dart';
 
 class RestaurantQuickDraft {
   final addresses = <RestaurantAddress>[];
@@ -22,7 +24,6 @@ RestaurantAddress? _photoGroupAddress(
   // A lone GPS reading can drift while the other photos agree on the venue.
   const window = Duration(minutes: 30);
   const extendedWindow = Duration(minutes: 10);
-  const maxDriftMeters = 500;
   const extendedDriftMeters = 1000;
   final point = address.location!;
   final nearby = <String, List<({int index, RestaurantAddress address})>>{};
@@ -42,7 +43,7 @@ RestaurantAddress? _photoGroupAddress(
       location.latitude,
       location.longitude,
     );
-    if (distance <= maxDriftMeters) {
+    if (distance <= restaurantAddressDriftMeters) {
       (nearby[candidate.fullAddress] ??= []).add((
         index: otherIndex,
         address: candidate,
@@ -70,8 +71,9 @@ RestaurantAddress? _photoGroupAddress(
 }
 
 Future<RestaurantQuickDraft> buildRestaurantFromPhotos(
-  List<String> paths,
-) async {
+  List<String> paths, {
+  List<RestaurantAddress> existingAddresses = const [],
+}) async {
   final photos = <ImportPhoto>[];
   for (var offset = 0; offset < paths.length; offset += 8) {
     photos.addAll(
@@ -107,9 +109,20 @@ Future<RestaurantQuickDraft> buildRestaurantFromPhotos(
     final date = photo.date ?? now;
     if (photo.date == null) draft.missingDates = true;
     final resolved = _photoGroupAddress(index, photos, resolvedAddresses);
-    final address = resolved == null
+    final point = coordinates[index];
+    final matched = matchRestaurantAddress(
+      existingAddresses,
+      fullAddress: resolved?.fullAddress,
+      location:
+          resolved?.location ??
+          (point == null
+              ? null
+              : GeoPoint(latitude: point.$1, longitude: point.$2)),
+    );
+    final candidate = matched ?? resolved;
+    final address = candidate == null
         ? null
-        : addresses.putIfAbsent(resolved.fullAddress, () => resolved);
+        : addresses.putIfAbsent(candidate.fullAddress, () => candidate);
     final addressId = address?.id ?? '';
     final dish = VisitDish(dishId: newId(), name: '', imagePaths: [photo.path]);
     final previous = latestByAddress[addressId];

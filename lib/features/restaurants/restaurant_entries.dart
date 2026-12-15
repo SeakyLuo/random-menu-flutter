@@ -32,7 +32,10 @@ Future<void> editImportedRestaurantVisit(
       addresses.add(imported);
       return imported;
     });
-    if (visit.addressId == imported.id) visit.addressId = address.id;
+    if (visit.addressId == imported.id) {
+      visit.addressId = address.id;
+      visit.address = address.fullAddress;
+    }
   }
   if (visit.addressId.isEmpty && addresses.length == 1) {
     visit.addressId = addresses.single.id;
