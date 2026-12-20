@@ -206,6 +206,7 @@ class MenuStore extends ChangeNotifier {
   }
 
   Future<String> keepImage(String source) async {
+    if (source.startsWith('${directory.path}/')) return source;
     return photos.keep(source);
   }
 }

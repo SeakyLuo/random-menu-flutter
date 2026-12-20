@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/menu_store.dart';
 import '../../core/models.dart';
+import '../../core/photo_storage.dart';
 import '../../ui/menu_icon.dart';
 import '../../ui/photo_page_indicator.dart';
 import '../../ui/widgets.dart';
@@ -10,6 +12,7 @@ import '../../ui/menu_popup.dart';
 import '../media/media_actions.dart';
 import 'restaurant_dish_summary.dart';
 import 'visit_detail_page.dart';
+import 'visit_dish_sheet.dart';
 import 'restaurant_food_summary.dart';
 import 'restaurant_cover_action.dart';
 
@@ -49,11 +52,19 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
   final _photos = PageController();
   int _photo = 0;
   bool _savingCover = false;
+  late String _name = widget.name;
+  late String? _sourceVisitId = widget.sourceVisitId;
+  late int? _sourceItemIndex = widget.sourceItemIndex;
   RestaurantDishSummary? _dish;
+  List<String> _photoCandidates = [];
   List<String> _paths = [];
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _refreshDish();
+  }
+
+  void _refreshDish() {
     final preview = widget.previewDish;
     if (preview != null) {
       _dish = RestaurantDishSummary(preview.name)
@@ -64,21 +75,62 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
       ).data.restaurants.firstWhere((r) => r.id == widget.restaurantId);
       _dish = restaurantDishSummaries(restaurant, includeNonDishes: true)
           .where(
-            (dish) => widget.name.isEmpty
-                ? dish.history.first.visit.id == widget.sourceVisitId &&
-                      dish.history.first.index == widget.sourceItemIndex
-                : dish.name == widget.name,
+            (dish) => _name.isEmpty
+                ? dish.history.first.visit.id == _sourceVisitId &&
+                      dish.history.first.index == _sourceItemIndex
+                : dish.name == _name,
           )
           .firstOrNull;
     }
-    final paths = _dish?.paths ?? const <String>[];
-    if (!listEquals(_paths, paths)) {
-      _paths = List.of(paths);
-      _photo = 0;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _photos.hasClients) _photos.jumpToPage(0);
-      });
-    }
+    final paths = _dish?.paths.toSet().toList() ?? const <String>[];
+    if (listEquals(_photoCandidates, paths)) return;
+    _photoCandidates = paths;
+    _setPhotoPaths(paths);
+    if (paths.length > 1) _deduplicatePhotos(paths);
+  }
+
+  Future<void> _deduplicatePhotos(List<String> candidates) async {
+    await performAction(context, () async {
+      final paths = await PhotoStorage.distinctPhotoPaths(candidates);
+      if (!mounted ||
+          !identical(_photoCandidates, candidates) ||
+          listEquals(_paths, paths)) {
+        return;
+      }
+      setState(() => _setPhotoPaths(paths));
+    });
+  }
+
+  void _setPhotoPaths(List<String> paths) {
+    _paths = paths;
+    _photo = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _photos.hasClients) _photos.jumpToPage(0);
+    });
+  }
+
+  Future<void> _editDish(
+    ({Visit visit, VisitDish dish, int index}) entry, {
+    bool followEditedDish = false,
+  }) async {
+    final snapshot = jsonEncode(entry.dish.toJson());
+    final saved = await editSavedVisitDish(
+      context,
+      restaurantId: widget.restaurantId,
+      visitId: entry.visit.id,
+      itemIndex: entry.index,
+      item: entry.dish,
+      matchingItems: entry.visit.items
+          .where((item) => jsonEncode(item.toJson()) == snapshot)
+          .length,
+    );
+    if (!mounted || saved == null || !followEditedDish) return;
+    setState(() {
+      _name = saved.item.name;
+      _sourceVisitId = entry.visit.id;
+      _sourceItemIndex = saved.index;
+      _refreshDish();
+    });
   }
 
   @override
@@ -90,6 +142,7 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
   @override
   Widget build(BuildContext context) {
     final dish = _dish;
+    final paths = _paths;
     if (dish == null) {
       return Scaffold(
         backgroundColor: Theme.of(context).colorScheme.surface,
@@ -135,6 +188,13 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
           child: Text(dish.name.isEmpty ? '菜品详情' : dish.name),
         ),
         actions: [
+          if (dish.history.length == 1)
+            IconButton(
+              tooltip: '编辑菜品',
+              onPressed: () =>
+                  _editDish(dish.history.single, followEditedDish: true),
+              icon: const MenuIcon(Icons.edit_outlined),
+            ),
           if (preview == null && (coverSource != null || isCover))
             MenuPopupButton<String>(
               tooltip: '菜品操作',
@@ -170,7 +230,7 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
             primary: true,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              if (dish.paths.isNotEmpty) ...[
+              if (paths.isNotEmpty) ...[
                 LayoutBuilder(
                   builder: (context, constraints) => ClipRRect(
                     borderRadius: BorderRadius.circular(14),
@@ -181,13 +241,13 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
                         children: [
                           PageView.builder(
                             controller: _photos,
-                            itemCount: dish.paths.length,
+                            itemCount: paths.length,
                             onPageChanged: (index) =>
                                 setState(() => _photo = index),
                             itemBuilder: (_, index) => GestureDetector(
                               onTap: () => showPhotoViewer(
                                 context,
-                                dish.paths,
+                                paths,
                                 index,
                                 title: dish.name,
                                 heroTagForIndex: (i) => (this, i),
@@ -198,17 +258,17 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
                               ),
                               child: Hero(
                                 tag: (this, index),
-                                child: LocalPhoto(path: dish.paths[index]),
+                                child: LocalPhoto(path: paths[index]),
                               ),
                             ),
                           ),
-                          if (dish.paths.length > 1)
+                          if (paths.length > 1)
                             Positioned(
                               right: 12,
                               bottom: 12,
                               child: PhotoPageIndicator(
                                 index: _photo,
-                                count: dish.paths.length,
+                                count: paths.length,
                               ),
                             ),
                         ],
@@ -218,13 +278,12 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
                 ),
                 const SizedBox(height: 20),
               ],
-              if (price > 0 || dish.visits > 0 || package != null)
+              if (price > 0 || (note.isEmpty && package != null))
                 Text(
                   [
                     if (price > 0) '${currency.symbol}${money(price)}',
                     if (note.isEmpty && package != null)
                       visitPackageLabel(package, currency: currency),
-                    if (dish.visits > 0) '吃过 ${dish.visits} 次',
                   ].join(' · '),
                   style: TextStyle(
                     fontSize: 17,
@@ -246,9 +305,14 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
                 ),
               if (dish.history.isNotEmpty) ...[
                 const SizedBox(height: 24),
-                const Text(
-                  '吃过的记录',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                Text(
+                  dish.history.length > 1
+                      ? '吃过的记录（${dish.history.length}）'
+                      : '吃过的记录',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 for (final entry in dish.history)
@@ -258,7 +322,18 @@ class _RestaurantDishPageState extends State<RestaurantDishPage> {
                       dayLabel(entry.visit.date),
                       style: const TextStyle(fontSize: 14),
                     ),
-                    trailing: const MenuIcon(Icons.chevron_right, size: 18),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (dish.history.length > 1)
+                          IconButton(
+                            tooltip: '编辑这条菜品记录',
+                            onPressed: () => _editDish(entry),
+                            icon: const MenuIcon(Icons.edit_outlined, size: 20),
+                          ),
+                        const MenuIcon(Icons.chevron_right, size: 18),
+                      ],
+                    ),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(

@@ -49,6 +49,117 @@ Future<void> showVisitDishDetail(
   );
 }
 
+typedef SavedVisitDish = ({
+  VisitDish item,
+  MenuCurrency currency,
+  int index,
+  int matchingItems,
+  VisitPackage? package,
+});
+
+Future<SavedVisitDish?> editSavedVisitDish(
+  BuildContext context, {
+  required String restaurantId,
+  required String visitId,
+  required int itemIndex,
+  required VisitDish item,
+  required int matchingItems,
+}) async {
+  final store = MenuScope.of(context);
+  SavedVisitDish? saved;
+
+  int locate(Visit visit) {
+    final original = jsonEncode(item.toJson());
+    // Legacy dish IDs are not unique. Duplicate rows retain their ordinal;
+    // a changed duplicate count cannot identify the original selection.
+    final matches = [
+      for (final (index, item) in visit.items.indexed)
+        if (jsonEncode(item.toJson()) == original) index,
+    ];
+    if (matches.length != matchingItems) return -1;
+    if (matches.contains(itemIndex)) return itemIndex;
+    return matches.length == 1 ? matches.single : -1;
+  }
+
+  await performAction(context, () async {
+    final visit = store.data.restaurants
+        .firstWhere((r) => r.id == restaurantId)
+        .records
+        .firstWhere((v) => v.id == visitId);
+    final index = locate(visit);
+    if (index < 0) {
+      throw StateError('这条明细已被修改，请重新打开后编辑');
+    }
+    final visitPhotos = visitPhotoPaths(visit.items, visit.imagePaths);
+    final existingPhotoPaths = visitPhotos.toSet();
+    await editVisitDish(
+      context,
+      VisitDish.fromJson(item.toJson()),
+      packages: visit.packages,
+      currency: visit.currency,
+      visitPhotos: visitPhotos,
+      restaurantId: restaurantId,
+      visitDate: visit.date,
+      visitId: visit.id,
+      onSave: (edited, currency) => performAction(context, () async {
+        edited.imagePaths = await Future.wait(
+          edited.imagePaths.map(
+            (path) =>
+                existingPhotoPaths.contains(path) ||
+                    path.startsWith('${store.directory.path}/images/')
+                ? Future.value(path)
+                : store.keepImage(path),
+          ),
+        );
+        var savedIndex = index;
+        var savedMatches = matchingItems;
+        await store.update(MenuWriteScope.visit(restaurantId, visitId), (
+          draft,
+        ) {
+          final current = draft.restaurants
+              .firstWhere((r) => r.id == restaurantId)
+              .records
+              .firstWhere((v) => v.id == visitId);
+          savedIndex = locate(current);
+          requireUnchangedRecord(
+            item.toJson(),
+            savedIndex < 0 ? null : current.items[savedIndex].toJson(),
+          );
+          for (final packageId in {item.packageId, edited.packageId}.nonNulls) {
+            final before = visit.packages.firstWhere((p) => p.id == packageId);
+            final latest = current.packages
+                .where((p) => p.id == packageId)
+                .firstOrNull;
+            requireUnchangedRecord(before.toJson(), latest?.toJson());
+          }
+          requireUnchangedRecord(
+            {'currency': visit.currency.code},
+            {'currency': current.currency.code},
+          );
+          current.currency = currency;
+          current.items[savedIndex] = edited;
+          savedMatches = current.items
+              .where(
+                (item) =>
+                    jsonEncode(item.toJson()) == jsonEncode(edited.toJson()),
+              )
+              .length;
+          if (current.autoCost) current.totalCost = current.bill.total;
+        });
+        saved = (
+          item: edited,
+          currency: currency,
+          index: savedIndex,
+          matchingItems: savedMatches,
+          package: visit.packageFor(edited),
+        );
+      }),
+    );
+  });
+  if (context.mounted && saved != null) showToast(context, '明细已保存');
+  return saved;
+}
+
 class _VisitDishSheet extends StatefulWidget {
   const _VisitDishSheet({
     required this.restaurantId,
@@ -89,116 +200,32 @@ class _VisitDishSheetState extends State<_VisitDishSheet> {
     super.dispose();
   }
 
-  int _locate(Visit visit) {
-    final original = jsonEncode(_item.toJson());
-    // Legacy dish IDs are not unique. Duplicate rows retain their ordinal;
-    // a changed duplicate count cannot identify the original selection.
-    final matches = [
-      for (final (index, item) in visit.items.indexed)
-        if (jsonEncode(item.toJson()) == original) index,
-    ];
-    if (matches.length != _matchingItems) return -1;
-    if (matches.contains(_itemIndex)) return _itemIndex;
-    return matches.length == 1 ? matches.single : -1;
-  }
-
   Future<void> _edit() async {
-    final store = MenuScope.of(context);
     setState(() => _editing = true);
-    var saved = false;
-    await performAction(context, () async {
-      final visit = store.data.restaurants
-          .firstWhere((r) => r.id == widget.restaurantId)
-          .records
-          .firstWhere((v) => v.id == widget.visitId);
-      final index = _locate(visit);
-      if (index < 0) {
-        throw StateError('这条明细已被修改，请重新打开后编辑');
-      }
-      final visitPhotos = visitPhotoPaths(visit.items, visit.imagePaths);
-      final existingPhotoPaths = visitPhotos.toSet();
-      await editVisitDish(
-        context,
-        VisitDish.fromJson(_item.toJson()),
-        packages: visit.packages,
-        currency: visit.currency,
-        visitPhotos: visitPhotos,
-        restaurantId: widget.restaurantId,
-        visitDate: visit.date,
-        visitId: visit.id,
-        onSave: (edited, currency) => performAction(context, () async {
-          edited.imagePaths = await Future.wait(
-            edited.imagePaths.map(
-              (path) =>
-                  existingPhotoPaths.contains(path) ||
-                      path.startsWith('${store.directory.path}/images/')
-                  ? Future.value(path)
-                  : store.keepImage(path),
-            ),
-          );
-          var savedIndex = index;
-          var matchingItems = _matchingItems;
-          await store.update(
-            MenuWriteScope.visit(widget.restaurantId, widget.visitId),
-            (draft) {
-              final current = draft.restaurants
-                  .firstWhere((r) => r.id == widget.restaurantId)
-                  .records
-                  .firstWhere((v) => v.id == widget.visitId);
-              savedIndex = _locate(current);
-              requireUnchangedRecord(
-                _item.toJson(),
-                savedIndex < 0 ? null : current.items[savedIndex].toJson(),
-              );
-              for (final packageId in {
-                _item.packageId,
-                edited.packageId,
-              }.nonNulls) {
-                final before = visit.packages.firstWhere(
-                  (p) => p.id == packageId,
-                );
-                final latest = current.packages
-                    .where((p) => p.id == packageId)
-                    .firstOrNull;
-                requireUnchangedRecord(before.toJson(), latest?.toJson());
-              }
-              requireUnchangedRecord(
-                {'currency': visit.currency.code},
-                {'currency': current.currency.code},
-              );
-              current.currency = currency;
-              current.items[savedIndex] = edited;
-              matchingItems = current.items
-                  .where(
-                    (item) =>
-                        jsonEncode(item.toJson()) ==
-                        jsonEncode(edited.toJson()),
-                  )
-                  .length;
-              if (current.autoCost) current.totalCost = current.bill.total;
-            },
-          );
-          saved = true;
-          if (!mounted) return;
-          setState(() {
-            _item = edited;
-            _currency = currency;
-            _itemIndex = savedIndex;
-            _matchingItems = matchingItems;
-            _package = edited.packageId == null
-                ? null
-                : visit.packages.firstWhere((p) => p.id == edited.packageId);
-            _photo = 0;
-          });
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _photos.hasClients) _photos.jumpToPage(0);
-          });
-        }),
-      );
-    });
+    final saved = await editSavedVisitDish(
+      context,
+      restaurantId: widget.restaurantId,
+      visitId: widget.visitId,
+      itemIndex: _itemIndex,
+      item: _item,
+      matchingItems: _matchingItems,
+    );
     if (!mounted) return;
-    setState(() => _editing = false);
-    if (saved) showToast(context, '明细已保存');
+    setState(() {
+      _editing = false;
+      if (saved == null) return;
+      _item = saved.item;
+      _currency = saved.currency;
+      _itemIndex = saved.index;
+      _matchingItems = saved.matchingItems;
+      _package = saved.package;
+      _photo = 0;
+    });
+    if (saved != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _photos.hasClients) _photos.jumpToPage(0);
+      });
+    }
   }
 
   @override

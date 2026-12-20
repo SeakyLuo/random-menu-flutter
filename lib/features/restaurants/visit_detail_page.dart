@@ -284,7 +284,9 @@ class VisitDetailPage extends StatelessWidget {
               ],
               if (visit.items.isNotEmpty) ...[
                 _VisitSectionTitle('消费明细', count: '${visit.items.length} 条'),
-                if (visit.items.every((dish) => dish.imagePaths.isEmpty))
+                if (visit.items.every(
+                  (item) => !item.isDish && item.imagePaths.isEmpty,
+                ))
                   VisitFoodList(
                     restaurantId: restaurantId,
                     visitId: visitId,
@@ -296,58 +298,34 @@ class VisitDetailPage extends StatelessWidget {
                 else
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      Widget itemCard(int index) {
-                        final dish = visit.items[index];
-                        return RestaurantDishCard(
-                          name: dish.name,
-                          currency: visit.currency,
-                          paths: dish.imagePaths,
-                          price: dish.price,
-                          note: dish.note,
-                          quantity: dish.quantity,
-                          package: visit.packageFor(dish),
-                          showPhotoPlaceholder: false,
-                          onTap: () => showVisitDishDetail(
-                            context,
-                            restaurantId: restaurantId,
-                            visitId: visit.id,
-                            itemIndex: index,
-                          ),
-                        );
-                      }
-
-                      if (constraints.maxWidth < 600) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (index, dish)
-                                in visit.items.indexed) ...[
-                              if (index > 0)
-                                SizedBox(
-                                  height:
-                                      dish.imagePaths.isEmpty &&
-                                          visit
-                                              .items[index - 1]
-                                              .imagePaths
-                                              .isEmpty
-                                      ? 12
-                                      : 24,
-                                ),
-                              itemCard(index),
-                            ],
-                          ],
-                        );
-                      }
                       return MasonryGridView.count(
                         shrinkWrap: true,
                         primary: false,
                         physics: const NeverScrollableScrollPhysics(),
                         padding: EdgeInsets.zero,
-                        crossAxisCount: 2,
+                        crossAxisCount: constraints.maxWidth >= 600 ? 2 : 1,
                         crossAxisSpacing: 12,
                         mainAxisSpacing: 24,
                         itemCount: visit.items.length,
-                        itemBuilder: (_, index) => itemCard(index),
+                        itemBuilder: (_, index) {
+                          final dish = visit.items[index];
+                          return RestaurantDishCard(
+                            name: dish.name,
+                            currency: visit.currency,
+                            paths: dish.imagePaths,
+                            price: dish.price,
+                            note: dish.note,
+                            quantity: dish.quantity,
+                            package: visit.packageFor(dish),
+                            showPhotoPlaceholder: dish.isDish,
+                            onTap: () => showVisitDishDetail(
+                              context,
+                              restaurantId: restaurantId,
+                              visitId: visit.id,
+                              itemIndex: index,
+                            ),
+                          );
+                        },
                       );
                     },
                   ),

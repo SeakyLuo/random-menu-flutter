@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
@@ -25,6 +26,62 @@ class PhotoStorage {
   }
 
   static File sourceFile(String path) => File('$path.source.json');
+
+  static Future<List<String>> distinctPhotoPaths(List<String> paths) async {
+    final unique = <String>[];
+    final digests = <Digest>{};
+    final sources = <(String, String, String), List<String>>{};
+    final dimensions = <String, Future<(int, int)>>{};
+    for (final path in paths.toSet()) {
+      final file = File(path);
+      if (!await file.exists()) {
+        unique.add(path);
+        continue;
+      }
+      if (!digests.add(await sha256.bind(file.openRead()).single)) continue;
+      final metadata = sourceFile(path);
+      if (await metadata.exists()) {
+        final data =
+            jsonDecode(await metadata.readAsString()) as Map<String, dynamic>;
+        final source = (
+          data['installation'] as String,
+          data['platform'] as String,
+          data['source'] as String,
+        );
+        final sameSource = sources.putIfAbsent(source, () => []);
+        var duplicate = false;
+        for (final other in sameSource) {
+          final size = await dimensions.putIfAbsent(
+            path,
+            () => _dimensions(path),
+          );
+          if (size ==
+              await dimensions.putIfAbsent(other, () => _dimensions(other))) {
+            duplicate = true;
+            break;
+          }
+        }
+        if (duplicate) continue;
+        sameSource.add(path);
+      }
+      unique.add(path);
+    }
+    return unique;
+  }
+
+  static Future<(int, int)> _dimensions(String path) async {
+    final buffer = await ui.ImmutableBuffer.fromFilePath(path);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        return (descriptor.width, descriptor.height);
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
+    }
+  }
 
   Future<void> saveToPictures(String path) async {
     await _channel.invokeMethod<String>('saveToPictures', {'path': path});
