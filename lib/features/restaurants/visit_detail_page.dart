@@ -1,3 +1,5 @@
+import 'restaurant_price.dart';
+import 'visit_note.dart';
 import 'visit_food_list.dart';
 import '../../ui/menu_popup.dart';
 import '../../ui/menu_icon.dart';
@@ -163,8 +165,8 @@ class VisitDetailPage extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          Text(
-                            '${visit.currency.symbol}${money(visit.totalCost)}',
+                          Text.rich(
+                            priceSpan(visit.currency, visit.totalCost, 13),
                             style: TextStyle(
                               fontSize: 13,
                               height: 1.5,
@@ -244,10 +246,7 @@ class VisitDetailPage extends StatelessWidget {
                       if (visit.note.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            '“${visit.note}”',
-                            style: const TextStyle(fontSize: 14, height: 1.6),
-                          ),
+                          child: VisitNote(visit.note),
                         ),
                     ],
                   ),

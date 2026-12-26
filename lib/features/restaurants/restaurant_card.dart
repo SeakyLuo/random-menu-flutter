@@ -250,6 +250,9 @@ class _RestaurantCardState extends State<RestaurantCard> {
               text: review.isNotEmpty
                   ? '“$review”'
                   : '消费过 ${r.records.length} 次',
+              textColor: review.isNotEmpty
+                  ? scheme.onSurface
+                  : scheme.onSurfaceVariant,
               query: '',
               onTap: _open,
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),

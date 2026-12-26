@@ -50,10 +50,12 @@ class SearchMatchCaption extends StatelessWidget {
     required this.text,
     required this.query,
     required this.onTap,
+    this.textColor,
     this.padding = const EdgeInsets.fromLTRB(4, 8, 4, 2),
   });
   final String text, query;
   final VoidCallback onTap;
+  final Color? textColor;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -83,7 +85,7 @@ class SearchMatchCaption extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 height: 1.5,
-                color: scheme.onSurfaceVariant,
+                color: textColor ?? scheme.onSurfaceVariant,
               ),
             ),
           ),

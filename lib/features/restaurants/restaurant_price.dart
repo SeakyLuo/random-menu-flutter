@@ -2,6 +2,23 @@ import 'package:flutter/material.dart';
 import '../../ui/widgets.dart';
 import '../../core/models.dart';
 
+TextSpan priceSpan(
+  MenuCurrency currency,
+  double value,
+  double fontSize, {
+  String prefix = '',
+  String suffix = '',
+}) => TextSpan(
+  text: prefix,
+  children: [
+    TextSpan(
+      text: currency.symbol,
+      style: TextStyle(fontSize: fontSize - 2),
+    ),
+    TextSpan(text: '${money(value)}$suffix'),
+  ],
+);
+
 class RestaurantPrice extends StatelessWidget {
   const RestaurantPrice(
     this.value, {
@@ -19,8 +36,8 @@ class RestaurantPrice extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Text.rich(
       TextSpan(
-        text: '${currency.symbol}${money(value)}',
         children: [
+          priceSpan(currency, value, 14),
           if (showUnit)
             TextSpan(
               text: ' /人',

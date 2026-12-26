@@ -1,8 +1,8 @@
+import 'restaurant_price.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../ui/menu_icon.dart';
-import '../../ui/widgets.dart';
 import '../media/photo_widget.dart';
 import 'visit_dish_sheet.dart';
 import 'restaurant_food_summary.dart';
@@ -29,9 +29,6 @@ class VisitFoodList extends StatelessWidget {
       : packages.firstWhere((p) => p.id == dish.packageId);
   final bool vertical;
   final bool dishesOnly;
-
-  String _price(VisitDish dish) =>
-      '${currency.symbol}${money(dish.price)}${dish.quantity > 1 ? ' × ${dish.quantity}' : ''}';
 
   Widget _image(BuildContext context, VisitDish dish, double width) => SizedBox(
     width: width,
@@ -84,8 +81,17 @@ class VisitFoodList extends StatelessWidget {
               ),
               if (package == null && (dish.price > 0 || dish.quantity > 1)) ...[
                 const SizedBox(width: 8),
-                Text(
-                  dish.price > 0 ? _price(dish) : '× ${dish.quantity}',
+                Text.rich(
+                  dish.price > 0
+                      ? priceSpan(
+                          currency,
+                          dish.price,
+                          15,
+                          suffix: dish.quantity > 1
+                              ? ' × ${dish.quantity}'
+                              : '',
+                        )
+                      : TextSpan(text: '× ${dish.quantity}'),
                   textAlign: TextAlign.end,
                   style: const TextStyle(fontSize: 15, height: 1.4),
                 ),
@@ -119,8 +125,10 @@ class VisitFoodList extends StatelessWidget {
           ),
         ),
         if (summary.isNotEmpty)
-          Text(
-            summary,
+          Text.rich(
+            dish.note.isEmpty && package == null
+                ? priceSpan(currency, dish.price, 12)
+                : TextSpan(text: summary),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: secondaryStyle,

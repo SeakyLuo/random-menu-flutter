@@ -1,7 +1,8 @@
+import 'restaurant_price.dart';
+import 'visit_note.dart';
 import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../ui/menu_icon.dart';
-import '../../ui/widgets.dart';
 import 'visit_food_list.dart';
 import 'restaurant_gallery_data.dart';
 import 'visit_detail_page.dart';
@@ -116,8 +117,13 @@ class RestaurantVisitCard extends StatelessWidget {
                       constraints: BoxConstraints(
                         maxWidth: constraints.maxWidth,
                       ),
-                      child: Text(
-                        '总消费：${visit.currency.symbol}${money(visit.totalCost)}',
+                      child: Text.rich(
+                        priceSpan(
+                          visit.currency,
+                          visit.totalCost,
+                          15,
+                          prefix: '总消费：',
+                        ),
                         style: const TextStyle(
                           fontSize: 15,
                           height: 1.4,
@@ -155,14 +161,7 @@ class RestaurantVisitCard extends StatelessWidget {
               if (visit.note.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: Text(
-                    '“${visit.note}”',
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.5,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
+                  child: VisitNote(visit.note, compact: true),
                 ),
               if (visit.items.any((item) => verticalFoods || item.isDish))
                 Padding(
