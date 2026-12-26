@@ -83,7 +83,9 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
           children: [
             Expanded(
               child: FilledButton(
-                onPressed: busy ? null : save,
+                onPressed: busy || (widget.visit == null && !dirty)
+                    ? null
+                    : save,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

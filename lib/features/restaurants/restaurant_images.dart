@@ -19,7 +19,7 @@ class RestaurantImages extends StatefulWidget {
     this.label = '照片',
     this.headerTrailing,
     this.visitPhotos = const [],
-    this.visitHistoryPhotos = const [],
+    this.otherVisitPhotos = const [],
   });
   final List<String> paths;
   final ValueChanged<List<String>>? onChanged;
@@ -29,7 +29,7 @@ class RestaurantImages extends StatefulWidget {
   final String label;
   final Widget? headerTrailing;
   final List<String> visitPhotos;
-  final List<String> visitHistoryPhotos;
+  final List<String> otherVisitPhotos;
   @override
   State<RestaurantImages> createState() => _RestaurantImagesState();
 }
@@ -128,11 +128,11 @@ class _RestaurantImagesState extends State<RestaurantImages> {
               widget.visitPhotos.any((path) => !widget.paths.contains(path))
               ? () => pickFromVisit(widget.visitPhotos, title: '选择照片')
               : null,
-          onPickFromVisitHistory:
-              widget.visitHistoryPhotos.any(
+          onPickFromOtherVisits:
+              widget.otherVisitPhotos.any(
                 (path) => !widget.paths.contains(path),
               )
-              ? () => pickFromVisit(widget.visitHistoryPhotos, title: '历史消费照片')
+              ? () => pickFromVisit(widget.otherVisitPhotos, title: '其他消费记录的照片')
               : null,
           onAction: edit,
           onReorder: reorder,

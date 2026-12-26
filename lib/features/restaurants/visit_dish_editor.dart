@@ -37,11 +37,14 @@ Future<VisitDish?> editVisitDish(
             .firstOrNull;
   final visits = restaurant == null
       ? const <Visit>[]
-      : previousVisits(restaurant, visitDate, visitId);
+      : otherVisits(restaurant, visitId);
   final history = {
-    for (final entry in historicalDishes(visits)) entry.dish.name: entry,
+    for (final entry in historicalDishes(
+      visits.where((visit) => visit.date.isBefore(visitDate)),
+    ))
+      entry.dish.name: entry,
   };
-  final visitHistoryPhotos = {
+  final otherVisitPhotos = {
     for (final visit in visits)
       ...visitPhotoPaths(visit.items, visit.imagePaths),
   }.toList();
@@ -56,7 +59,7 @@ Future<VisitDish?> editVisitDish(
         requirePrice: requirePrice,
         packages: packages,
         visitPhotos: visitPhotos,
-        visitHistoryPhotos: visitHistoryPhotos,
+        otherVisitPhotos: otherVisitPhotos,
         restaurantId: restaurantId,
         history: history,
         onSave: onSave,
@@ -74,7 +77,7 @@ class _VisitDishEditor extends StatefulWidget {
     this.requirePrice = false,
     required this.packages,
     required this.visitPhotos,
-    required this.visitHistoryPhotos,
+    required this.otherVisitPhotos,
     required this.restaurantId,
     required this.history,
     this.onSave,
@@ -82,7 +85,7 @@ class _VisitDishEditor extends StatefulWidget {
   final bool requirePrice;
   final List<VisitPackage> packages;
   final List<String> visitPhotos;
-  final List<String> visitHistoryPhotos;
+  final List<String> otherVisitPhotos;
   final VisitDish item;
   final bool merging;
   final MenuCurrency currency;
@@ -371,7 +374,7 @@ class _VisitDishEditorState extends State<_VisitDishEditor> {
                   RestaurantImages(
                     paths: images,
                     visitPhotos: widget.visitPhotos,
-                    visitHistoryPhotos: widget.visitHistoryPhotos,
+                    otherVisitPhotos: widget.otherVisitPhotos,
                     cover: true,
                     editorStyle: true,
                     onBusyChanged: (value) => setState(() => picking = value),

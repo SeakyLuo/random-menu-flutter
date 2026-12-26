@@ -7,17 +7,18 @@ import 'restaurant_dish_card.dart';
 
 typedef HistoricalDish = ({Visit visit, VisitDish dish, List<String> paths});
 
-List<Visit> previousVisits(
+List<Visit> otherVisits(Restaurant restaurant, String? currentVisitId) =>
+    restaurant.records.where((visit) => visit.id != currentVisitId).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+
+Iterable<Visit> previousVisits(
   Restaurant restaurant,
   DateTime date,
   String? currentVisitId,
-) =>
-    restaurant.records
-        .where(
-          (visit) => visit.id != currentVisitId && visit.date.isBefore(date),
-        )
-        .toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+) => otherVisits(
+  restaurant,
+  currentVisitId,
+).where((visit) => visit.date.isBefore(date));
 
 List<HistoricalDish> historicalDishes(Iterable<Visit> visits) {
   final dishes = <String, HistoricalDish>{};
