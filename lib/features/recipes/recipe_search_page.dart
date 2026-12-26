@@ -191,7 +191,20 @@ class _RecipeSearchPageState extends State<RecipeSearchPage> {
     final searchClearance = SearchFieldBar.clearance(context);
     final term = _query.toLowerCase();
     final results = _resultsFor(data, _scope);
+    final showHistory = term.isEmpty || _managing;
     return Scaffold(
+      appBar: searchAppBar(
+        context,
+        hasHistory: data.recipeSearchHistory.isNotEmpty,
+        managing: _managing,
+        onClear: _historyBusy ? null : _clearHistory,
+        onManage: _historyBusy
+            ? null
+            : () {
+                _focus.unfocus();
+                setState(() => _managing = !_managing);
+              },
+      ),
       resizeToAvoidBottomInset: true,
       body: SafeArea(
         child: Center(
@@ -199,7 +212,7 @@ class _RecipeSearchPageState extends State<RecipeSearchPage> {
             constraints: const BoxConstraints(maxWidth: LibraryLayout.maxWidth),
             child: Column(
               children: [
-                if (term.isNotEmpty)
+                if (!showHistory)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                     child: Center(
@@ -231,7 +244,7 @@ class _RecipeSearchPageState extends State<RecipeSearchPage> {
                   child: Stack(
                     children: [
                       Positioned.fill(
-                        child: term.isEmpty
+                        child: showHistory
                             ? SearchDiscovery(
                                 emptyIcon: Icons.edit_note,
                                 emptyTitle: '先收下一道喜欢的菜',
@@ -242,13 +255,8 @@ class _RecipeSearchPageState extends State<RecipeSearchPage> {
                                 history: data.recipeSearchHistory,
                                 managing: _managing,
                                 busy: _historyBusy,
-                                onManage: () {
-                                  _focus.unfocus();
-                                  setState(() => _managing = !_managing);
-                                },
                                 onHistory: _useKeyword,
                                 onRemove: _removeHistory,
-                                onClear: _clearHistory,
                                 onCreate: () {
                                   _focus.unfocus();
                                   editRecipe(context);
@@ -285,7 +293,6 @@ class _RecipeSearchPageState extends State<RecipeSearchPage> {
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 600),
                             child: SearchFieldBar(
-                              onClose: () => Navigator.pop(context),
                               hintText: '搜索菜名、备注',
                               controller: _search,
                               focusNode: _focus,

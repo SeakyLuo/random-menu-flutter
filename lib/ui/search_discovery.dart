@@ -2,6 +2,37 @@ import 'package:flutter/material.dart';
 import 'menu_icon.dart';
 import 'widgets.dart';
 
+AppBar searchAppBar(
+  BuildContext context, {
+  required bool hasHistory,
+  required bool managing,
+  required VoidCallback? onManage,
+  required VoidCallback? onClear,
+}) {
+  final color = Theme.of(context).colorScheme.onSurfaceVariant;
+  Widget control(String label, IconData icon, VoidCallback? action) =>
+      IconButton(
+        tooltip: label,
+        onPressed: action,
+        color: color,
+        icon: MenuIcon(icon),
+      );
+
+  return AppBar(
+    title: MenuScrollTitle(child: const Text('搜索')),
+    actions: [
+      if (managing)
+        control('清空搜索历史', Icons.cleaning_services_outlined, onClear),
+      if (hasHistory)
+        control(
+          managing ? '完成' : '管理搜索历史',
+          managing ? Icons.check : Icons.edit_outlined,
+          onManage,
+        ),
+    ],
+  );
+}
+
 class SearchDiscovery extends StatelessWidget {
   const SearchDiscovery({
     super.key,
@@ -10,10 +41,8 @@ class SearchDiscovery extends StatelessWidget {
     required this.history,
     required this.managing,
     required this.busy,
-    required this.onManage,
     required this.onHistory,
     required this.onRemove,
-    required this.onClear,
     required this.onCreate,
     required this.emptyIcon,
     required this.emptyTitle,
@@ -28,10 +57,8 @@ class SearchDiscovery extends StatelessWidget {
   final List<String> history;
   final bool managing;
   final bool busy;
-  final VoidCallback onManage;
   final ValueChanged<String> onHistory;
   final ValueChanged<String> onRemove;
-  final VoidCallback onClear;
   final VoidCallback onCreate;
 
   @override
@@ -41,27 +68,6 @@ class SearchDiscovery extends StatelessWidget {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.fromLTRB(20, 12, 20, bottom),
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  '最近搜索',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-              ),
-              if (history.isNotEmpty) ...[
-                if (managing)
-                  TextButton(
-                    onPressed: busy ? null : onClear,
-                    child: const Text('清空'),
-                  ),
-                TextButton(
-                  onPressed: busy ? null : onManage,
-                  child: Text(managing ? '完成' : '管理'),
-                ),
-              ],
-            ],
-          ),
           if (history.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 8),
@@ -70,7 +76,7 @@ class SearchDiscovery extends StatelessWidget {
           else
             Wrap(
               spacing: 8,
-              runSpacing: 4,
+              runSpacing: 8,
               children: [
                 for (final term in history)
                   _KeywordChip(
@@ -136,17 +142,24 @@ class _KeywordChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final background = dark ? const Color(0xff273138) : const Color(0xffe9eef1);
-    final foreground = dark ? const Color(0xffc4d0d8) : const Color(0xff52616d);
+    final background = dark ? const Color(0xff273138) : const Color(0xffe4eee8);
+    final foreground = dark ? const Color(0xffc4d0d8) : const Color(0xff39424c);
     return InputChip(
       label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      labelStyle: TextStyle(fontSize: 14, color: foreground),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      labelStyle: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+        color: foreground,
+      ),
+      elevation: 0,
+      pressElevation: 0,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const EdgeInsets.all(6),
       backgroundColor: background,
       disabledColor: background,
       side: BorderSide.none,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: const StadiumBorder(),
       onPressed: onPressed,
       onDeleted: removable ? onDeleted : null,
       deleteButtonTooltipMessage: '删除搜索历史$label',
