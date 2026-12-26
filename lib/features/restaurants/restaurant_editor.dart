@@ -449,6 +449,10 @@ class _RestaurantEditorState extends State<_RestaurantEditor> {
     if (recordsChanged) {
       for (final visit in recordDraft.records) {
         if (!recordDraft.changed(visit)) continue;
+        if (visit.address.isEmpty && addresses.length == 1) {
+          visit.addressId = addresses.single.id;
+          visit.address = addresses.single.fullAddress;
+        }
         if (visit.address.isEmpty) {
           showToast(context, '请补充 ${dayLabel(visit.date)} 的消费分店');
           await editRecord(visit);

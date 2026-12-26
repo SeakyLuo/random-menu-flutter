@@ -4,7 +4,7 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
   Widget _selectionField(
     BuildContext context, {
     required String text,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
     bool isEmpty = false,
   }) => Material(
     type: MaterialType.transparency,
@@ -27,8 +27,10 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            const MenuIcon(Icons.chevron_right, size: 18),
+            if (onTap != null) ...[
+              const SizedBox(width: 8),
+              const MenuIcon(Icons.chevron_right, size: 18),
+            ],
           ],
         ),
       ),
@@ -156,7 +158,9 @@ extension _RestaurantVisitEditorForm on _RestaurantVisitEditorState {
                               context,
                               text: address.isEmpty ? '选择本次用餐的分店' : address,
                               isEmpty: address.isEmpty,
-                              onTap: chooseAddress,
+                              onTap: availableAddresses.length == 1
+                                  ? null
+                                  : chooseAddress,
                             ),
                             const SizedBox(height: 16),
                             RestaurantCompanionField(

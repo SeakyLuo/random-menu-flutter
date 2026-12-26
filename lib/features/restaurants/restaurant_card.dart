@@ -245,9 +245,11 @@ class _RestaurantCardState extends State<RestaurantCard> {
               ),
             ),
           ),
-          if (widget.showReview && review.isNotEmpty)
+          if (widget.showReview && (review.isNotEmpty || r.records.length > 1))
             SearchMatchCaption(
-              text: '“$review”',
+              text: review.isNotEmpty
+                  ? '“$review”'
+                  : '消费过 ${r.records.length} 次',
               query: '',
               onTap: _open,
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 2),

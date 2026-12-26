@@ -11,6 +11,7 @@ class EditorPhotoFields extends StatelessWidget {
     super.key,
     required this.paths,
     required this.busy,
+    this.busyLabel,
     required this.onPick,
     required this.onAction,
     required this.onOpen,
@@ -24,6 +25,7 @@ class EditorPhotoFields extends StatelessWidget {
   });
   final List<String> paths;
   final bool busy;
+  final String? busyLabel;
   final ValueChanged<bool> onPick;
   final Future<void> Function(int, String) onAction;
   final ValueChanged<int> onOpen;
@@ -183,12 +185,27 @@ class EditorPhotoFields extends StatelessWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    child: const Column(
+                    child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        MenuIcon(Icons.add_photo_alternate_outlined, size: 24),
-                        SizedBox(height: 8),
-                        Text('添加照片', style: TextStyle(fontSize: 12)),
+                        if (busy)
+                          const SizedBox.square(
+                            dimension: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        else
+                          const MenuIcon(
+                            Icons.add_photo_alternate_outlined,
+                            size: 24,
+                          ),
+                        const SizedBox(height: 8),
+                        Text(
+                          busy ? (busyLabel ?? '处理中') : '添加照片',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                       ],
                     ),
                   ),

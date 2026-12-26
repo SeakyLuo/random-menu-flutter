@@ -70,16 +70,17 @@ class _RestaurantVisitEditorState extends State<RestaurantVisitEditor> {
   late MenuCurrency currency = widget.visit?.currency ?? MenuCurrency.cny;
   late bool isTakeaway = widget.visit?.isTakeaway ?? false;
   late bool autoCost = widget.visit?.autoCost ?? true;
-  late String addressId =
-      widget.visit?.addressId ??
-      (widget.restaurant.addressEntries.length == 1
-          ? widget.restaurant.addressEntries.single.id
-          : '');
-  late String address =
-      widget.visit?.address ??
-      (widget.restaurant.addressEntries.length == 1
-          ? widget.restaurant.addressEntries.single.fullAddress
-          : '');
+  late final _onlyBranch =
+      (_savedVisit?.address.isEmpty ?? true) &&
+          widget.restaurant.addressEntries.length == 1
+      ? widget.restaurant.addressEntries.single
+      : null;
+  late final _initialAddressId =
+      _onlyBranch?.id ?? _savedVisit?.addressId ?? '';
+  late final _initialAddress =
+      _onlyBranch?.fullAddress ?? _savedVisit?.address ?? '';
+  late String addressId = _initialAddressId;
+  late String address = _initialAddress;
   late final draftAddresses = widget.restaurant.addressEntries
       .map((entry) => RestaurantAddress.fromJson(entry.toJson()))
       .toList();
@@ -112,16 +113,8 @@ class _RestaurantVisitEditorState extends State<RestaurantVisitEditor> {
           jsonEncode(
             _savedVisit?.coupons.map((c) => c.toJson()).toList() ?? [],
           ) ||
-      addressId !=
-          (_savedVisit?.addressId ??
-              (widget.restaurant.addressEntries.length == 1
-                  ? widget.restaurant.addressEntries.single.id
-                  : '')) ||
-      address !=
-          (_savedVisit?.address ??
-              (widget.restaurant.addressEntries.length == 1
-                  ? widget.restaurant.addressEntries.single.fullAddress
-                  : '')) ||
+      addressId != _initialAddressId ||
+      address != _initialAddress ||
       (!_independentFoods &&
           jsonEncode({
                 'items': items.map((item) => item.toJson()).toList(),

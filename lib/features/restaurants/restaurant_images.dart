@@ -36,19 +36,30 @@ class RestaurantImages extends StatefulWidget {
 
 class _RestaurantImagesState extends State<RestaurantImages> {
   bool busy = false;
+  String? importLabel;
   void setBusy(bool value) {
     setState(() => busy = value);
     widget.onBusyChanged?.call(value);
   }
 
   Future<void> pick(bool camera) async {
+    importLabel = '导入中';
     setBusy(true);
     await performAction(context, () async {
-      final images = await choosePhotos(context, camera: camera);
+      final images = await choosePhotos(
+        context,
+        camera: camera,
+        onProgress: (completed, total) {
+          if (mounted && total > 1) {
+            setState(() => importLabel = '导入中 $completed/$total');
+          }
+        },
+      );
       if (mounted && images.isNotEmpty) {
         widget.onChanged!([...widget.paths, ...images]);
       }
     });
+    importLabel = null;
     if (mounted) setBusy(false);
   }
 
@@ -111,6 +122,7 @@ class _RestaurantImagesState extends State<RestaurantImages> {
           headerTrailing: widget.headerTrailing,
           showCover: widget.cover,
           busy: busy,
+          busyLabel: importLabel,
           onPick: pick,
           onPickFromVisit:
               widget.visitPhotos.any((path) => !widget.paths.contains(path))

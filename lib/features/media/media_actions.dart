@@ -13,17 +13,29 @@ Future<List<String>> choosePhotos(
   BuildContext context, {
   bool camera = false,
   bool single = false,
+  void Function(int completed, int total)? onProgress,
 }) async {
   final store = MenuScope.of(context);
   var paths = <String>[];
   await performAction(context, () async {
     final selected = await store.photos.pick(camera: camera, single: single);
     final kept = <String>[];
-    for (final path in selected) {
-      kept.add(await store.keepImage(path));
-    }
-    for (final path in selected) {
-      await store.photos.releaseSelection(path);
+    var completed = 0;
+    if (selected.isNotEmpty) onProgress?.call(0, selected.length);
+    // 限制同时解码的原图数量，避免多选大图时占用过多内存。
+    for (var offset = 0; offset < selected.length; offset += 2) {
+      final batch = selected.skip(offset).take(2);
+      kept.addAll(
+        await Future.wait(
+          batch.map((path) async {
+            final image = await store.keepImage(path);
+            await store.photos.releaseSelection(path);
+            completed++;
+            onProgress?.call(completed, selected.length);
+            return image;
+          }),
+        ),
+      );
     }
     paths = kept;
   });
