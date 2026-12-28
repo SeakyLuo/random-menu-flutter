@@ -326,6 +326,10 @@ class _MenuSuggestionInputState extends State<MenuSuggestionInput>
                   ? widget.hintText
                   : '继续输入',
               filled: false,
+            ).copyWith(
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
             )
           : widget.decoration ??
                 InputDecoration(

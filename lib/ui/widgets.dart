@@ -292,6 +292,7 @@ Future<bool> performAction(
   BuildContext context,
   Future<void> Function() action, {
   String? success,
+  bool showErrorToast = true,
 }) async {
   try {
     await action();
@@ -299,7 +300,7 @@ Future<bool> performAction(
     return true;
   } catch (error, stack) {
     debugPrint('Menu action failed: $error\n$stack');
-    if (context.mounted) showToast(context, '操作未完成，请重试');
+    if (showErrorToast && context.mounted) showToast(context, '操作未完成，请重试');
     return false;
   }
 }

@@ -126,8 +126,8 @@ class RestaurantsPageState extends State<RestaurantsPage> {
           MenuSheetAction(
             icon: switch (sort) {
               RestaurantSort.recent => Icons.schedule,
-              RestaurantSort.visits => Icons.bar_chart_outlined,
-              RestaurantSort.price => Icons.receipt_long_outlined,
+              RestaurantSort.visits => Icons.signal_cellular_alt,
+              RestaurantSort.price => Icons.currency_yen,
               RestaurantSort.nearest => Icons.location_on_outlined,
             },
             label: RestaurantQuery(sort: sort).sortLabel,

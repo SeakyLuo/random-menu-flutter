@@ -156,7 +156,7 @@ class VisitFoodList extends StatelessWidget {
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (dish.isDish && dish.imagePaths.isNotEmpty) ...[
+                if (dish.isDish) ...[
                   _image(context, dish, 104),
                   const SizedBox(width: 12),
                 ],

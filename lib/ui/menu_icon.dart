@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 part 'menu_broom_icon.dart';
+part 'menu_icon_mapping.dart';
+part 'menu_navigation_icons.dart';
 
-// Aurai's icon language: a 24-point grid, 1.65-point rounded strokes.
-// Navigation keeps the same outline in both states; color conveys selection.
+// Aurai's icon language: a 24-point grid, 1.5-point rounded strokes.
+// Navigation uses filled silhouettes for the selected tab.
 class MenuIcon extends StatelessWidget {
   const MenuIcon(
     this.icon, {
@@ -34,192 +36,6 @@ class MenuIcon extends StatelessWidget {
   }
 }
 
-enum _Glyph {
-  random,
-  dice,
-  cutlery,
-  reset,
-  circle,
-  funnel,
-  list,
-  book,
-  shop,
-  person,
-  bowl,
-  menu,
-  filter,
-  search,
-  searchOff,
-  heart,
-  heartFilled,
-  plus,
-  minus,
-  photo,
-  photoStack,
-  brokenPhoto,
-  back,
-  next,
-  chevronDown,
-  chevronUp,
-  close,
-  check,
-  checkCircle,
-  trash,
-  broom,
-  edit,
-  note,
-  blocked,
-  appearance,
-  sparkle,
-  export,
-  import,
-  archive,
-  link,
-  calendar,
-  pin,
-  clock,
-  sort,
-  more,
-  people,
-  chart,
-  camera,
-  crop,
-  drag,
-  dragDots,
-  eye,
-  eyeOff,
-  copy,
-  arrowUp,
-  arrowDown,
-  plusCircle,
-  minusCircle,
-  tag,
-  tagAdd,
-  hourglass,
-  merge,
-  split,
-}
-
-_Glyph _glyphFor(IconData icon) => switch (icon) {
-  Icons.casino || Icons.casino_outlined => _Glyph.dice,
-  Icons.shuffle || Icons.shuffle_rounded => _Glyph.random,
-  Icons.radio_button_unchecked => _Glyph.circle,
-  Icons.restart_alt => _Glyph.reset,
-  Icons.format_list_bulleted => _Glyph.list,
-  Icons.filter_alt_outlined => _Glyph.funnel,
-  Icons.menu_book || Icons.menu_book_outlined => _Glyph.book,
-  Icons.storefront || Icons.storefront_outlined => _Glyph.shop,
-  Icons.person_outline_rounded ||
-  Icons.person_rounded ||
-  Icons.person_outline ||
-  Icons.person => _Glyph.person,
-  Icons.ramen_dining_outlined ||
-  Icons.ramen_dining_rounded ||
-  Icons.soup_kitchen_outlined ||
-  Icons.restaurant_menu ||
-  Icons.restaurant_outlined ||
-  Icons.restaurant_rounded => _Glyph.bowl,
-  Icons.restaurant => _Glyph.cutlery,
-  Icons.receipt_long_outlined ||
-  Icons.list_alt ||
-  Icons.list_alt_outlined => _Glyph.menu,
-  Icons.filter_alt ||
-  Icons.tune_rounded ||
-  Icons.filter_alt_off_outlined ||
-  Icons.filter_list ||
-  Icons.filter_list_rounded => _Glyph.filter,
-  Icons.search => _Glyph.search,
-  Icons.search_off || Icons.search_off_outlined => _Glyph.searchOff,
-  Icons.favorite_border || Icons.favorite_outline => _Glyph.heart,
-  Icons.favorite => _Glyph.heartFilled,
-  Icons.add || Icons.add_rounded => _Glyph.plus,
-  Icons.remove => _Glyph.minus,
-  Icons.add_photo_alternate_outlined ||
-  Icons.photo_outlined ||
-  Icons.photo_library_outlined ||
-  Icons.image_outlined ||
-  Icons.photo_library => _Glyph.photo,
-  Icons.collections_outlined => _Glyph.photoStack,
-  Icons.broken_image_outlined => _Glyph.brokenPhoto,
-  Icons.arrow_back || Icons.arrow_back_rounded => _Glyph.back,
-  Icons.chevron_right ||
-  Icons.skip_next_rounded ||
-  Icons.arrow_forward ||
-  Icons.arrow_forward_rounded => _Glyph.next,
-  Icons.expand_more => _Glyph.chevronDown,
-  Icons.expand_less => _Glyph.chevronUp,
-  Icons.close || Icons.close_rounded => _Glyph.close,
-  Icons.check || Icons.done => _Glyph.check,
-  Icons.check_circle_outline_rounded ||
-  Icons.check_circle_outline ||
-  Icons.check_circle => _Glyph.checkCircle,
-  Icons.cleaning_services_outlined => _Glyph.broom,
-  Icons.delete_outline ||
-  Icons.delete_outline_rounded ||
-  Icons.delete => _Glyph.trash,
-  Icons.edit_outlined || Icons.edit => _Glyph.edit,
-  Icons.edit_note ||
-  Icons.notes ||
-  Icons.note_outlined ||
-  Icons.description_outlined => _Glyph.note,
-  Icons.do_not_disturb_alt_outlined || Icons.block => _Glyph.blocked,
-  Icons.palette_outlined || Icons.brightness_6_outlined => _Glyph.appearance,
-  Icons.auto_awesome_outlined || Icons.auto_awesome => _Glyph.sparkle,
-  Icons.ios_share_rounded ||
-  Icons.ios_share ||
-  Icons.share_outlined ||
-  Icons.share ||
-  Icons.upload_outlined => _Glyph.export,
-  Icons.file_download_outlined ||
-  Icons.download_outlined ||
-  Icons.download => _Glyph.import,
-  Icons.inventory_2_outlined ||
-  Icons.folder_outlined ||
-  Icons.backup_outlined => _Glyph.archive,
-  Icons.link => _Glyph.link,
-  Icons.date_range_outlined ||
-  Icons.calendar_month_outlined ||
-  Icons.calendar_today_outlined ||
-  Icons.event_outlined => _Glyph.calendar,
-  Icons.place_outlined || Icons.location_on_outlined => _Glyph.pin,
-  Icons.history ||
-  Icons.history_rounded ||
-  Icons.schedule ||
-  Icons.access_time => _Glyph.clock,
-  Icons.sort ||
-  Icons.sort_rounded ||
-  Icons.swap_vert ||
-  Icons.sort_by_alpha => _Glyph.sort,
-  Icons.more_vert || Icons.more_horiz => _Glyph.more,
-  Icons.people_outline ||
-  Icons.group_outlined ||
-  Icons.people ||
-  Icons.groups_outlined => _Glyph.people,
-  Icons.bar_chart ||
-  Icons.bar_chart_outlined ||
-  Icons.insights_outlined ||
-  Icons.analytics_outlined => _Glyph.chart,
-  Icons.camera_alt_outlined ||
-  Icons.photo_camera_outlined ||
-  Icons.camera_alt => _Glyph.camera,
-  Icons.crop || Icons.crop_free || Icons.crop_square => _Glyph.crop,
-  Icons.drag_handle || Icons.reorder => _Glyph.drag,
-  Icons.drag_indicator => _Glyph.dragDots,
-  Icons.visibility_outlined || Icons.visibility => _Glyph.eye,
-  Icons.visibility_off_outlined || Icons.visibility_off => _Glyph.eyeOff,
-  Icons.copy || Icons.content_copy => _Glyph.copy,
-  Icons.arrow_upward || Icons.arrow_upward_rounded => _Glyph.arrowUp,
-  Icons.arrow_downward || Icons.arrow_downward_rounded => _Glyph.arrowDown,
-  Icons.add_circle_outline => _Glyph.plusCircle,
-  Icons.remove_circle_outline => _Glyph.minusCircle,
-  Icons.label_outline => _Glyph.tag,
-  Icons.new_label_outlined => _Glyph.tagAdd,
-  Icons.hourglass_top => _Glyph.hourglass,
-  Icons.call_merge => _Glyph.merge,
-  Icons.call_split => _Glyph.split,
-  _ => throw ArgumentError('Missing MenuIcon drawing for ${icon.codePoint}'),
-};
-
 class _MenuIconPainter extends CustomPainter {
   const _MenuIconPainter(this.glyph, this.color);
   final _Glyph glyph;
@@ -230,7 +46,7 @@ class _MenuIconPainter extends CustomPainter {
     final pen = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.65
+      ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     void path(Path value) => canvas.drawPath(value, pen);
@@ -246,10 +62,10 @@ class _MenuIconPainter extends CustomPainter {
         );
     switch (glyph) {
       case _Glyph.dice:
-        box(4, 4, 16, 16, 3.5);
+        box(3, 3, 18, 18, 5);
         final dot = Paint()..color = color;
-        for (final position in [8.0, 12.0, 16.0]) {
-          canvas.drawCircle(Offset(position, position), 1.1, dot);
+        for (final position in [7.75, 12.0, 16.25]) {
+          canvas.drawCircle(Offset(position, position), 1.4, dot);
         }
       case _Glyph.cutlery:
         path(
@@ -302,48 +118,14 @@ class _MenuIconPainter extends CustomPainter {
             ..lineTo(15, 16),
         );
       case _Glyph.book:
-        path(
-          Path()
-            ..moveTo(12, 5)
-            ..cubicTo(9, 3, 5, 3, 3, 4.5)
-            ..lineTo(3, 19)
-            ..cubicTo(5, 17.5, 9, 17.5, 12, 20)
-            ..cubicTo(15, 17.5, 19, 17.5, 21, 19)
-            ..lineTo(21, 4.5)
-            ..cubicTo(19, 3, 15, 3, 12, 5)
-            ..lineTo(12, 20)
-            ..moveTo(6, 8)
-            ..quadraticBezierTo(8, 7.5, 9, 8.5)
-            ..moveTo(15, 8.5)
-            ..quadraticBezierTo(17, 7.5, 18, 8),
-        );
+      case _Glyph.bookFilled:
       case _Glyph.shop:
-        path(
-          Path()
-            ..moveTo(4, 10)
-            ..lineTo(4, 20.5)
-            ..lineTo(20, 20.5)
-            ..lineTo(20, 10)
-            ..moveTo(3, 8)
-            ..lineTo(5, 3.5)
-            ..lineTo(19, 3.5)
-            ..lineTo(21, 8)
-            ..cubicTo(21, 11, 17, 11, 16.5, 8)
-            ..cubicTo(16, 11, 12, 11, 12, 8)
-            ..cubicTo(12, 11, 8, 11, 7.5, 8)
-            ..cubicTo(7, 11, 3, 11, 3, 8)
-            ..moveTo(10, 20.5)
-            ..lineTo(10, 14)
-            ..lineTo(15, 14)
-            ..lineTo(15, 20.5),
-        );
+      case _Glyph.shopFilled:
+      case _Glyph.menu:
+      case _Glyph.menuFilled:
       case _Glyph.person:
-        canvas.drawCircle(const Offset(12, 7), 3.5, pen);
-        path(
-          Path()
-            ..moveTo(4, 20)
-            ..cubicTo(4, 11, 20, 11, 20, 20),
-        );
+      case _Glyph.personFilled:
+        _drawNavigationIcon(canvas, pen, glyph);
       case _Glyph.bowl:
         path(
           Path()
@@ -358,28 +140,20 @@ class _MenuIconPainter extends CustomPainter {
             ..moveTo(18, 7.5)
             ..lineTo(20, 4.5),
         );
-      case _Glyph.menu:
-        box(5, 4, 14, 17, 2.5);
-        box(9, 2, 6, 4, 1.5);
-        line(8.5, 10, 15.5, 10);
-        line(8.5, 14, 15.5, 14);
-        line(8.5, 18, 13, 18);
       case _Glyph.funnel:
         path(
           Path()
-            ..moveTo(4.5, 4.5)
-            ..lineTo(19.5, 4.5)
-            ..quadraticBezierTo(20.5, 4.5, 19.85, 5.3)
-            ..lineTo(14.05, 12.25)
-            ..quadraticBezierTo(13.5, 12.9, 13.5, 13.7)
-            ..lineTo(13.5, 19)
-            ..quadraticBezierTo(13.5, 19.5, 13, 19.5)
-            ..lineTo(11, 19.5)
-            ..quadraticBezierTo(10.5, 19.5, 10.5, 19)
-            ..lineTo(10.5, 13.7)
-            ..quadraticBezierTo(10.5, 12.9, 9.95, 12.25)
-            ..lineTo(4.15, 5.3)
-            ..quadraticBezierTo(3.5, 4.5, 4.5, 4.5)
+            ..moveTo(4.5, 3.75)
+            ..lineTo(19.5, 3.75)
+            ..quadraticBezierTo(22, 3.75, 20.5, 6)
+            ..lineTo(14.25, 13)
+            ..lineTo(14.25, 18.5)
+            ..quadraticBezierTo(14.25, 19.3, 13.5, 19.6)
+            ..lineTo(11, 20.7)
+            ..quadraticBezierTo(9.75, 21.2, 9.75, 19.8)
+            ..lineTo(9.75, 13)
+            ..lineTo(3.5, 6)
+            ..quadraticBezierTo(2, 3.75, 4.5, 3.75)
             ..close(),
         );
       case _Glyph.list:
@@ -393,8 +167,8 @@ class _MenuIconPainter extends CustomPainter {
         line(10, 18, 14, 18);
       case _Glyph.search:
       case _Glyph.searchOff:
-        canvas.drawCircle(const Offset(10.5, 10.5), 7, pen);
-        line(15.5, 15.5, 20.5, 20.5);
+        canvas.drawCircle(const Offset(10.25, 10.25), 7.5, pen);
+        line(15.55, 15.55, 21.25, 21.25);
         if (glyph == _Glyph.searchOff) {
           line(8, 8, 13, 13);
           line(13, 8, 8, 13);
@@ -418,15 +192,17 @@ class _MenuIconPainter extends CustomPainter {
         line(4, 12, 20, 12);
       case _Glyph.photo:
       case _Glyph.brokenPhoto:
-        box(3, 4, 18, 16, 3);
-        canvas.drawCircle(const Offset(8, 9), 1.5, pen);
+        box(2.5, 3.5, 19, 17, 4);
+        canvas.drawCircle(const Offset(8, 8.5), 1.6, pen);
         path(
           Path()
-            ..moveTo(4, 17)
-            ..lineTo(10, 12)
-            ..lineTo(14, 16)
-            ..lineTo(17, 13)
-            ..lineTo(21, 17),
+            ..moveTo(3.5, 18.75)
+            ..lineTo(8, 14.25)
+            ..quadraticBezierTo(9.25, 13, 10.5, 14.25)
+            ..lineTo(11.5, 15.25)
+            ..lineTo(15.25, 10.75)
+            ..quadraticBezierTo(16.75, 9, 18, 10.75)
+            ..lineTo(21.5, 15.75),
         );
         if (glyph == _Glyph.brokenPhoto) line(3, 3, 21, 21);
       case _Glyph.photoStack:
@@ -481,10 +257,14 @@ class _MenuIconPainter extends CustomPainter {
         line(6, 6, 18, 18);
         line(18, 6, 6, 18);
       case _Glyph.check:
+        path(
+          Path()
+            ..moveTo(3, 12)
+            ..lineTo(9, 18)
+            ..lineTo(21, 6),
+        );
       case _Glyph.checkCircle:
-        if (glyph == _Glyph.checkCircle) {
-          canvas.drawCircle(const Offset(12, 12), 9, pen);
-        }
+        canvas.drawCircle(const Offset(12, 12), 9, pen);
         path(
           Path()
             ..moveTo(7, 12)
@@ -494,14 +274,19 @@ class _MenuIconPainter extends CustomPainter {
       case _Glyph.broom:
         path(_broomPath());
       case _Glyph.trash:
-        line(3.5, 6, 20.5, 6);
-        line(9, 3, 15, 3);
+        line(2.75, 6.25, 21.25, 6.25);
         path(
           Path()
-            ..moveTo(5.5, 6)
-            ..lineTo(6.5, 20)
-            ..quadraticBezierTo(12, 22, 17.5, 20)
-            ..lineTo(18.5, 6),
+            ..moveTo(8, 6.25)
+            ..lineTo(9.25, 3)
+            ..lineTo(14.75, 3)
+            ..lineTo(16, 6.25)
+            ..moveTo(4.5, 6.25)
+            ..lineTo(5.4, 18.5)
+            ..quadraticBezierTo(5.6, 21, 8, 21)
+            ..lineTo(16, 21)
+            ..quadraticBezierTo(18.4, 21, 18.6, 18.5)
+            ..lineTo(19.5, 6.25),
         );
         line(10, 10, 10, 17);
         line(14, 10, 14, 17);
@@ -615,23 +400,22 @@ class _MenuIconPainter extends CustomPainter {
       case _Glyph.pin:
         path(
           Path()
-            ..moveTo(12, 21)
-            ..cubicTo(9, 17.5, 5, 13, 5, 9)
-            ..cubicTo(5, 0, 19, 0, 19, 9)
-            ..cubicTo(19, 13, 15, 17.5, 12, 21)
+            ..moveTo(11.3, 21)
+            ..cubicTo(8.5, 18.4, 4.5, 13.4, 4.5, 9.75)
+            ..cubicTo(4.5, -.25, 19.5, -.25, 19.5, 9.75)
+            ..cubicTo(19.5, 13.4, 15.5, 18.4, 12.7, 21)
+            ..quadraticBezierTo(12, 21.6, 11.3, 21)
             ..close(),
         );
-        canvas.drawCircle(const Offset(12, 9), 2.5, pen);
+        canvas.drawCircle(const Offset(12, 9.75), 2.8, pen);
       case _Glyph.clock:
         path(
           Path()
-            ..moveTo(4, 9)
-            ..cubicTo(6, 1, 20, 1, 21, 11)
-            ..cubicTo(22, 22, 6, 25, 3, 15)
-            ..moveTo(3, 4)
-            ..lineTo(3, 10)
-            ..lineTo(9, 10)
-            ..moveTo(12, 6)
+            ..addArc(const Rect.fromLTRB(3, 3, 21, 21), 3.55, 5.55)
+            ..moveTo(3.25, 3.75)
+            ..lineTo(3.25, 8.5)
+            ..lineTo(8, 8.5)
+            ..moveTo(12, 6.75)
             ..lineTo(12, 12)
             ..lineTo(16, 14.5),
         );
@@ -665,9 +449,25 @@ class _MenuIconPainter extends CustomPainter {
             ..cubicTo(21, 13.5, 22, 16, 22, 19),
         );
       case _Glyph.chart:
-        box(3.5, 12, 3.5, 8.5, 1);
-        box(10.25, 3.5, 3.5, 17, 1);
-        box(17, 8, 3.5, 12.5, 1);
+        path(
+          Path()
+            ..moveTo(10.5, 4.5)
+            ..arcToPoint(
+              const Offset(19.5, 13.5),
+              radius: const Radius.circular(9),
+              largeArc: true,
+              clockwise: false,
+            )
+            ..lineTo(10.5, 13.5)
+            ..close()
+            ..moveTo(13.5, 2.5)
+            ..arcToPoint(
+              const Offset(21.5, 10.5),
+              radius: const Radius.circular(8),
+            )
+            ..lineTo(13.5, 10.5)
+            ..close(),
+        );
       case _Glyph.camera:
         path(
           Path()
@@ -799,6 +599,31 @@ class _MenuIconPainter extends CustomPainter {
             ..moveTo(16, 7)
             ..lineTo(19, 4)
             ..lineTo(22, 7),
+        );
+      case _Glyph.visitsDescending:
+      case _Glyph.priceDescending:
+        if (glyph == _Glyph.visitsDescending) {
+          line(3, 4, 3, 20);
+          line(7.5, 9, 7.5, 20);
+          line(12, 14, 12, 20);
+        } else {
+          path(
+            Path()
+              ..moveTo(2.5, 5)
+              ..lineTo(8, 11)
+              ..lineTo(13.5, 5)
+              ..moveTo(8, 11)
+              ..lineTo(8, 20),
+          );
+          line(3.5, 11, 12.5, 11);
+          line(3.5, 15, 12.5, 15);
+        }
+        line(18.5, 4, 18.5, 20);
+        path(
+          Path()
+            ..moveTo(15.5, 17)
+            ..lineTo(18.5, 20)
+            ..lineTo(21.5, 17),
         );
       case _Glyph.arrowUp:
       case _Glyph.arrowDown:

@@ -13,10 +13,10 @@ class MenuBottomBar extends StatelessWidget {
   final PageController pages;
   final ValueChanged<int> onSelected;
   static const items = [
-    (Icons.list_alt_outlined, '菜单'),
-    (Icons.menu_book_outlined, '菜谱'),
-    (Icons.restaurant, '餐厅'),
-    (Icons.person_outline_rounded, '我的'),
+    (Icons.list_alt_outlined, Icons.list_alt, '菜单'),
+    (Icons.menu_book_outlined, Icons.menu_book, '菜谱'),
+    (Icons.storefront_outlined, Icons.storefront, '餐厅'),
+    (Icons.person_outline_rounded, Icons.person_rounded, '我的'),
   ];
   @override
   Widget build(BuildContext context) {
@@ -88,7 +88,9 @@ class MenuBottomBar extends StatelessWidget {
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       MenuIcon(
-                                        items[i].$1,
+                                        selected == i
+                                            ? items[i].$2
+                                            : items[i].$1,
                                         size: 24,
                                         color: selected == i
                                             ? scheme.primary
@@ -96,7 +98,7 @@ class MenuBottomBar extends StatelessWidget {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        items[i].$2,
+                                        items[i].$3,
                                         style: TextStyle(
                                           fontSize: 12,
                                           height: 1.2,
